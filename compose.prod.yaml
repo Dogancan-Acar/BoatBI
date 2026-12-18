@@ -92,7 +92,10 @@ services:
     command: ["seed"]
     profiles: ["seed"]
     restart: "no"
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      DEMO2_ADMIN_USERNAME: ${DEMO2_ADMIN_USERNAME:-kaya}
+      DEMO2_ADMIN_PASSWORD: ${DEMO2_ADMIN_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

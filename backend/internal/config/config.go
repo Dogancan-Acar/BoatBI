@@ -32,6 +32,11 @@ type Config struct {
 	GeminiTimeout time.Duration
 	GeminiBaseURL string
 	AIDailyLimit  int
+
+	// İkinci demo işletmesinin (Kaya Denizcilik) admin hesabı; yalnız seed kullanır.
+	// Parola boşsa hesap oluşturulmaz.
+	Demo2AdminUsername string
+	Demo2AdminPassword string
 }
 
 const (
@@ -53,6 +58,9 @@ func Load() (Config, error) {
 		GeminiModel:   env("GEMINI_MODEL", defaultGeminiModel),
 		GeminiBaseURL: strings.TrimRight(env("GEMINI_BASE_URL", defaultGeminiBaseURL), "/"),
 	}
+
+	c.Demo2AdminUsername = env("DEMO2_ADMIN_USERNAME", "kaya")
+	c.Demo2AdminPassword = os.Getenv("DEMO2_ADMIN_PASSWORD")
 
 	loc, err := time.LoadLocation(c.TimezoneName)
 	if err != nil {

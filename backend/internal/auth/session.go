@@ -43,14 +43,19 @@ func NewManager(secret, username, password string, secureCookie bool) *Manager {
 // SetClock testler için.
 func (m *Manager) SetClock(now func() time.Time) { m.now = now }
 
+// IsConfiguredUsername, ortam değişkenindeki demo admin kullanıcı adını karşılaştırır.
+func (m *Manager) IsConfiguredUsername(username string) bool {
+	got := sha256.Sum256([]byte(username))
+	want := sha256.Sum256([]byte(m.username))
+	return subtle.ConstantTimeCompare(got[:], want[:]) == 1
+}
+
 // CheckCredentials, ortam değişkenindeki demo admin için sabit zamanlı karşılaştırma yapar.
 func (m *Manager) CheckCredentials(username, password string) bool {
-	uh := sha256.Sum256([]byte(username))
-	ue := sha256.Sum256([]byte(m.username))
-	ph := sha256.Sum256([]byte(password))
-	pe := sha256.Sum256([]byte(m.password))
-	userOK := subtle.ConstantTimeCompare(uh[:], ue[:]) == 1
-	passOK := subtle.ConstantTimeCompare(ph[:], pe[:]) == 1
+	userOK := m.IsConfiguredUsername(username)
+	got := sha256.Sum256([]byte(password))
+	want := sha256.Sum256([]byte(m.password))
+	passOK := subtle.ConstantTimeCompare(got[:], want[:]) == 1
 	return userOK && passOK && m.password != ""
 }
 

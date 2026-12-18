@@ -67,7 +67,10 @@ func run() error {
 		}
 		return err
 	case "seed":
-		return seed.Run(ctx, pool, clock.Today())
+		return seed.Run(ctx, pool, clock.Today(), seed.Options{
+			EnvAdminUsername: cfg.AdminUsername,
+			KayaAdmin:        seed.Admin{Username: cfg.Demo2AdminUsername, Password: cfg.Demo2AdminPassword},
+		})
 	case "import":
 		return importCSV(ctx, pool, os.Args[2:])
 	case "serve":
