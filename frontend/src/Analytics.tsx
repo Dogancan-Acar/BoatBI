@@ -284,7 +284,7 @@ function Monthly({ months }: { months: Month[] }) {
                   width={62}
                   tickLine={false}
                   axisLine={false}
-                  domain={occupancy ? [0, 100] : ['auto', 'auto']}
+                  domain={occupancy ? [0, 100] : [(min: number) => Math.min(0, min), 'auto']}
                   tickFormatter={(n: number) => (occupancy ? pct(n) : compact.format(n / 100))}
                 />
                 <ReferenceLine y={0} stroke="var(--line)" />
@@ -798,6 +798,7 @@ function Scenarios({ data }: { data: Projection }) {
                     width={62}
                     tickLine={false}
                     axisLine={false}
+                    domain={[(min: number) => Math.min(0, min), 'auto']}
                     tickFormatter={(n: number) => compact.format(n / 100)}
                   />
                   <ReferenceLine y={0} stroke="var(--line)" />
