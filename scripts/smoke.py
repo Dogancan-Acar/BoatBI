@@ -61,7 +61,8 @@ def run():
     call("admin/login", {"username": setting("ADMIN_USERNAME"),
                          "password": setting("ADMIN_PASSWORD")})
     boats = call("admin/boats")
-    assert len({b["booking_path"] for b in boats}) >= 2
+    # Her teknenin kalıcı ve benzersiz rezervasyon (QR) yolu olmalı.
+    assert boats and len({b["booking_path"] for b in boats}) == len(boats)
     boat = next(b for b in boats if b["slug"] == "prenses-mirac")
     trips = call("public/boats/prenses-mirac/trips")
     trip = next(t for t in trips if t["remaining"] > 0)
