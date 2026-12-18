@@ -50,11 +50,14 @@ async function request<T>(
   const result = await response.json().catch(() => null)
   if (!response.ok || !result || !('data' in result)) {
     const err = result?.error
-    const fields = Object.values(err?.details?.fields ?? {}).join(' ')
+    if (!err || typeof err !== 'object' || typeof err.code !== 'string') {
+      throw new Error('Sunucuya ulaşılamadı. Lütfen tekrar deneyin.')
+    }
+    const fields = Object.values(err.details?.fields ?? {}).join(' ')
     throw new ApiError(
-      fields || err?.message || 'Sunucuya ulaşılamadı. Lütfen tekrar deneyin.',
-      err?.code ?? 'network',
-      err?.details ?? {},
+      fields || err.message || 'Sunucuya ulaşılamadı. Lütfen tekrar deneyin.',
+      err.code,
+      err.details ?? {},
     )
   }
   return result
@@ -62,22 +65,41 @@ async function request<T>(
 export async function api<T>(path: string, body?: unknown, method?: string) {
   return (await request<T>(path, body, method)).data
 }
-export function useData<T>(path: string | null) {
+export function useData<T>(path: string | null, refreshMs = 0) {
   const [version, setVersion] = useState(0)
   const [state, setState] = useState<{ key: string; value?: Envelope<T>; error: string }>()
   const key = version + ' ' + path
   useEffect(() => {
     if (!path) return
     const controller = new AbortController()
-    request<T>(path, undefined, 'GET', controller.signal)
-      .then((value) => {
+    let pending = false
+    async function update() {
+      if (pending) return
+      pending = true
+      try {
+        const value = await request<T>(path!, undefined, 'GET', controller.signal)
         if (!controller.signal.aborted) setState({ key, value, error: '' })
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setState({ key, error: err.message })
-      })
+      } catch (err) {
+        if (!controller.signal.aborted) setState({ key, error: (err as Error).message })
+      } finally {
+        pending = false
+      }
+    }
+    void update()
+    const refresh = () => {
+      if (!document.hidden) void update()
+    }
+    if (refreshMs) {
+      const timer = window.setInterval(refresh, refreshMs)
+      document.addEventListener('visibilitychange', refresh)
+      return () => {
+        controller.abort()
+        window.clearInterval(timer)
+        document.removeEventListener('visibilitychange', refresh)
+      }
+    }
     return () => controller.abort()
-  }, [path, key])
+  }, [path, key, refreshMs])
   const found = state?.key === key ? state : undefined
   return {
     data: found?.value?.data,

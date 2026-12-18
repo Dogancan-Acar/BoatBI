@@ -545,6 +545,7 @@ export function Dashboard(props: Filters) {
   const params = query({ boat_id: props.boatId, ...range })
   const { data, error, loading, reload } = useData<Overview>(
     invalid ? null : '/admin/analytics/overview' + params,
+    30000,
   )
   const dates = range ?? data?.range ?? { from: '', to: '' }
   const completed = data?.completed

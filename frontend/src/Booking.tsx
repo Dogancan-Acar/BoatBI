@@ -198,6 +198,7 @@ function Reservation({
     if (!trip || busy || count > trip.remaining) return
     setBusy(true)
     setError('')
+    setPreviousPrice(undefined)
     try {
       const receipt = await api<Receipt>('/public/reservations', {
         trip_id: trip.trip_id,
@@ -206,7 +207,7 @@ function Reservation({
       })
       onSuccess(receipt)
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && !['network', 'internal'].includes(err.code)) {
         const price = err.details?.current_unit_price_kurus
         const remaining = err.details?.remaining
         if (err.code === 'price_changed' && typeof price === 'number') {

@@ -10,7 +10,7 @@ import {
   useNavigate,
 } from 'react-router-dom'
 import { ArrowRight, LogOut, Menu, X, Eye, EyeOff } from 'lucide-react'
-import { api, Brand, useData, type Boat } from './shared'
+import { api, ApiError, Brand, useData, type Boat } from './shared'
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-ext-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
@@ -120,16 +120,22 @@ function Admin() {
   }, [nav])
   useEffect(() => {
     setOpen(false)
+    setError('')
     window.scrollTo(0, 0)
   }, [loc.pathname])
   const me = useData<Session>('/admin/me')
   const fleet = useData<Boat[]>(me.data ? '/admin/boats' : null)
   const props = { boats: fleet.data ?? [], boatId, setBoatId }
   async function logout() {
+    setError('')
     try {
       await api('/admin/logout', {})
       nav('/admin/login', { replace: true })
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'unauthorized') {
+        nav('/admin/login', { replace: true })
+        return
+      }
       setError((e as Error).message)
     }
   }

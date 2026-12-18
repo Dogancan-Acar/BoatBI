@@ -1,11 +1,16 @@
-import { useState, type FormEvent, useRef } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'react-qr-code'
 import { Download, Printer, Copy, Plus, ExternalLink } from 'lucide-react'
 import { api, type Boat } from './shared'
 function Pass({ boat }: { boat: Boat }) {
+  const card = useRef<HTMLElement>(null)
   const qr = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
   const url = window.location.origin + boat.booking_path
+  useEffect(() => {
+    const el = card.current
+    return () => el?.classList.remove('printing')
+  }, [])
   function save() {
     const svg = qr.current!.querySelector('svg')!.cloneNode(true) as SVGElement
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
@@ -30,13 +35,15 @@ function Pass({ boat }: { boat: Boat }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
   function print() {
-    const item = qr.current!.parentElement!
+    const item = card.current
+    if (!item) return
+    document.querySelectorAll('.pass.printing').forEach((el) => el.classList.remove('printing'))
     item.classList.add('printing')
+    window.addEventListener('afterprint', () => item.classList.remove('printing'), { once: true })
     window.print()
-    item.classList.remove('printing')
   }
   return (
-    <article className="pass">
+    <article className="pass" ref={card}>
       <div className="qr" ref={qr}>
         <QRCode value={url} size={128} level="M" title={boat.name + ' rezervasyon kodu'} />
       </div>
@@ -101,6 +108,8 @@ export function Boats({
         capacity: Number(f.get('capacity')),
       })
       setBoatId(b.id)
+      setShow(false)
+      setBusy(false)
       reload()
     } catch (e) {
       setError((e as Error).message)
