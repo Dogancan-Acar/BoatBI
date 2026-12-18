@@ -1,8 +1,11 @@
 name: pruva
 x-api: &api
-  image: pruva-api:local
+  image: ${API_IMAGE:-pruva-api:local}
   build: ./backend
-  env_file: .env
+  env_file: ${APP_ENV_FILE:-.env}
+  environment:
+    # QR bağlantılarının mutlak kökü; kabuktan (scripts/demo-lan.sh) veya .env'den gelir.
+    PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
   mem_limit: 384m
   depends_on:
     db:
@@ -54,7 +57,8 @@ services:
     restart: unless-stopped
     mem_limit: 128m
     ports:
-      - "127.0.0.1:8088:80"
+      # LAN demosu ikinci bir adres ekler (scripts/demo-lan.sh).
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8088}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     healthcheck:

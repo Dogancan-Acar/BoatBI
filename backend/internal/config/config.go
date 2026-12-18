@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ type Config struct {
 	CookieSecure   bool
 	AllowedOrigins []string
 	TrustedProxies []string
+	// PublicBaseURL, QR/rezervasyon bağlantılarının mutlak kökü (ör. http://192.168.1.20:8088).
+	// Boşsa istek başlıklarından türetilir.
+	PublicBaseURL string
 
 	GeminiAPIKey  string
 	GeminiModel   string
@@ -80,6 +84,9 @@ func Load() (Config, error) {
 
 	c.AllowedOrigins = splitList(env("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:8088"))
 	c.TrustedProxies = splitList(env("TRUSTED_PROXIES", "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"))
+	if c.PublicBaseURL, err = ParsePublicBaseURL(os.Getenv("PUBLIC_BASE_URL")); err != nil {
+		return c, err
+	}
 
 	timeoutSec, err := envInt("GEMINI_TIMEOUT_SECONDS", 20)
 	if err != nil {
@@ -94,6 +101,33 @@ func Load() (Config, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+// ParsePublicBaseURL, PUBLIC_BASE_URL değerini doğrular ve sondaki "/" olmadan
+// "scheme://host[:port]" biçiminde döndürür. Boş değer geçerlidir (özellik kapalı).
+func ParsePublicBaseURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	const msg = "PUBLIC_BASE_URL yol içermeyen mutlak bir http/https adresi olmalı (ör. http://192.168.1.20:8088)"
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || (u.EscapedPath() != "" && u.EscapedPath() != "/") ||
+		strings.ContainsAny(raw, "?#,") || strings.HasSuffix(u.Host, ":") {
+		return "", errors.New(msg)
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Host, ":"+u.Port()))
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 {
+			return "", errors.New(msg)
+		}
+		if (u.Scheme != "http" || n != 80) && (u.Scheme != "https" || n != 443) {
+			host += ":" + strconv.Itoa(n)
+		}
+	}
+	return u.Scheme + "://" + host, nil
 }
 
 func (c Config) IsProduction() bool { return c.Env == "production" }

@@ -6,6 +6,7 @@ export type Boat = {
   capacity: number
   is_active: boolean
   booking_path: string
+  booking_url?: string
   created_at: string
 }
 type Meta = { total: number; offset: number; limit: number }

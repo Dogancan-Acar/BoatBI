@@ -413,6 +413,13 @@ tbody tr:last-child td {
 .new-boat {
   position: static;
 }
+.qr-warning {
+  line-height: 1.5;
+}
+.qr-warning code {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .print-text,
 .print-brand {
   display: none;
@@ -517,6 +524,7 @@ tbody tr:last-child td {
       .pass:not(.printing),
       .pass .row,
       .pass small,
+      .qr-warning,
       .stack > p
     ) {
     display: none;
@@ -540,6 +548,10 @@ tbody tr:last-child td {
   }
   .printing svg:not(.qr svg) {
     display: none;
+  }
+  .printing .qr {
+    padding: 12mm;
+    background: white;
   }
   .printing .qr svg {
     width: 60mm;
