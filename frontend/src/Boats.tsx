@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'react-qr-code'
 import { Download, Printer, Copy, Plus, ExternalLink } from 'lucide-react'
-import { api, type Boat } from './shared'
+import { api, Brand, type Boat } from './shared'
 function Pass({ boat }: { boat: Boat }) {
   const card = useRef<HTMLElement>(null)
   const qr = useRef<HTMLDivElement>(null)
@@ -44,6 +44,9 @@ function Pass({ boat }: { boat: Boat }) {
   }
   return (
     <article className="pass" ref={card}>
+      <div className="print-brand">
+        <Brand />
+      </div>
       <div className="qr" ref={qr}>
         <QRCode value={url} size={128} level="M" title={boat.name + ' rezervasyon kodu'} />
       </div>

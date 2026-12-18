@@ -4,14 +4,15 @@
   --blue: #0b6fa4;
   --green: #1f7a55;
   --red: #b3362b;
-  --line: rgba(14, 42, 71, 0.12);
-  --glass: rgba(255, 255, 255, 0.88);
-  --shadow: 0 2px 4px #163c5a04, 0 6px 20px #163c5a04;
+  --line: rgba(14, 42, 71, 0.11);
+  --glass: rgba(255, 255, 255, 0.8);
+  --shadow: 0 1px 2px rgba(14, 42, 71, 0.04), 0 8px 24px rgba(14, 42, 71, 0.05);
   font:
     16px/1.5 'IBM Plex Sans',
     sans-serif;
   color: var(--ink);
-  background: #eef4f8;
+  background: linear-gradient(180deg, #e4eff7 0%, #eef4f8 360px, #eef4f8 100%);
+  background-attachment: fixed;
   font-variant-numeric: tabular-nums;
 }
 * {
@@ -64,6 +65,11 @@ textarea,
   min-height: 44px;
   min-width: 0;
   max-width: 100%;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 button,
 .button {
@@ -172,16 +178,24 @@ textarea {
   max-width: 100%;
 }
 .bar {
-  height: 68px;
+  height: 70px;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  border-radius: 8px;
 }
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  letter-spacing: -1.3px;
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--ink);
+  line-height: 0;
+}
+.brand img {
+  display: block;
+  height: 40px;
+  width: auto;
+  object-fit: contain;
 }
 .bar nav {
   display: flex;
@@ -210,8 +224,14 @@ textarea {
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  font-size: 14px;
-  color: #785014;
+  font-size: 13px;
+  font-weight: 500;
+  color: #7c4f10;
+  background: rgba(178, 106, 0, 0.09);
+  border: 1px solid rgba(178, 106, 0, 0.22);
+  border-radius: 999px;
+  padding: 4px 11px;
+  white-space: nowrap;
 }
 .demo:before {
   content: '';
@@ -278,6 +298,12 @@ th {
   font-weight: 500;
   color: var(--muted);
 }
+tbody tr {
+  transition: background-color 0.12s ease;
+}
+tbody tr:hover {
+  background: #f6fafd;
+}
 tbody tr:last-child td {
   border: 0;
 }
@@ -331,7 +357,10 @@ tbody tr:last-child td {
   align-content: center;
 }
 .welcome .brand {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+}
+.welcome .brand img {
+  height: 54px;
 }
 .welcome h1 {
   margin-bottom: 6px;
@@ -375,13 +404,17 @@ tbody tr:last-child td {
   margin-top: 10px;
 }
 .qr {
-  padding: 18px;
+  padding: 16px;
   line-height: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 .new-boat {
   position: static;
 }
-.print-text {
+.print-text,
+.print-brand {
   display: none;
 }
 @media (max-width: 960px) {
@@ -460,13 +493,14 @@ tbody tr:last-child td {
     align-self: center;
   }
   .bar {
-    height: 60px;
+    height: 62px;
   }
-  .brand {
-    font-size: 23px;
+  .brand img {
+    height: 33px;
   }
   .demo {
-    font-size: 13px;
+    font-size: 12px;
+    padding: 3px 9px;
     margin-right: 0;
   }
 }
@@ -496,6 +530,13 @@ tbody tr:last-child td {
   }
   .printing .print-text {
     display: block;
+  }
+  .printing .print-brand {
+    display: block;
+    margin-bottom: 14px;
+  }
+  .printing .print-brand img {
+    height: 48px;
   }
   .printing svg:not(.qr svg) {
     display: none;
