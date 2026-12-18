@@ -1,6 +1,7 @@
 // Package importer, tamamlanmış tur geçmişini CSV'den okuyup bir teknenin kayıtlarına ekler.
 //
-// Beklenen kolonlar (Türkçe başlıklar, UTF-8, isteğe bağlı BOM):
+// Beklenen kolonlar (Türkçe başlıklar, UTF-8, isteğe bağlı BOM; ayraç virgül veya noktalı virgül —
+// noktalı virgüllü dosyada para alanlarında ondalık virgül de kabul edilir: 1050,50):
 //
 //	Zorunlu: Tarih, Tekne_Kapasitesi, Satilan_Bilet, Bilet_Fiyati_TL
 //	İsteğe bağlı: Kampanya, Kampanya_Indirim_Yuzde, Hava_Kategorisi, Resmi_Tatil,
@@ -12,6 +13,7 @@
 package importer
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"encoding/csv"
@@ -67,10 +69,36 @@ var weatherCodes = map[string]string{
 
 var costColumns = []string{"Yakit_Gideri_TL", "Yemek_Gideri_TL", "Personel_Gideri_TL", "Diger_Gider_TL"}
 
+// RequiredColumns ve OptionalColumns, desteklenen CSV başlıklarıdır (şablon için de kullanılır).
+var (
+	RequiredColumns = []string{"Tarih", "Tekne_Kapasitesi", "Satilan_Bilet", "Bilet_Fiyati_TL"}
+	OptionalColumns = []string{"Kampanya", "Kampanya_Indirim_Yuzde", "Hava_Kategorisi", "Resmi_Tatil",
+		"Yakit_Gideri_TL", "Yemek_Gideri_TL", "Personel_Gideri_TL", "Diger_Gider_TL", "Veri_Turu"}
+)
+
+// Options, Parse davranışını ayarlar.
+type Options struct {
+	// Before sıfır değilse, tarihi Before ve sonrasında olan satırlar reddedilir
+	// (ör. bugün: yalnız geçmiş turlar yüklenebilir).
+	Before time.Time
+}
+
 // Parse, CSV'yi okur ve satırları doğrular. Hatalar satır numarasıyla döner.
-func Parse(r io.Reader) ([]Row, error) {
-	cr := csv.NewReader(r)
+func Parse(r io.Reader) ([]Row, error) { return ParseWith(r, Options{}) }
+
+// ParseWith, Parse ile aynıdır; ek olarak opt kurallarını uygular.
+func ParseWith(r io.Reader, opt Options) ([]Row, error) {
+	br := bufio.NewReader(r)
+	first, err := br.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("başlık satırı okunamadı: %w", err)
+	}
+	semicolon := strings.Count(first, ";") > strings.Count(first, ",")
+	cr := csv.NewReader(io.MultiReader(strings.NewReader(first), br))
 	cr.FieldsPerRecord = -1
+	if semicolon {
+		cr.Comma = ';'
+	}
 	header, err := cr.Read()
 	if err != nil {
 		return nil, fmt.Errorf("başlık satırı okunamadı: %w", err)
@@ -79,7 +107,7 @@ func Parse(r io.Reader) ([]Row, error) {
 	for i, h := range header {
 		col[strings.TrimSpace(strings.TrimPrefix(h, "\ufeff"))] = i
 	}
-	for _, req := range []string{"Tarih", "Tekne_Kapasitesi", "Satilan_Bilet", "Bilet_Fiyati_TL"} {
+	for _, req := range RequiredColumns {
 		if _, ok := col[req]; !ok {
 			return nil, fmt.Errorf("zorunlu kolon eksik: %s", req)
 		}
@@ -107,11 +135,14 @@ func Parse(r io.Reader) ([]Row, error) {
 			}
 			return ""
 		}
-		row, err := parseRow(line, get, hasCosts, col)
+		row, err := parseRow(line, get, hasCosts, col, semicolon)
 		if err != nil {
 			return nil, fmt.Errorf("satır %d: %w", line, err)
 		}
 		key := dates.Format(row.Date)
+		if !opt.Before.IsZero() && !row.Date.Before(opt.Before) {
+			return nil, fmt.Errorf("satır %d: %s bugün veya gelecekte; yalnız geçmiş turlar yüklenebilir", line, key)
+		}
 		if prev, dup := seen[key]; dup {
 			return nil, fmt.Errorf("satır %d: %s tarihi satır %d ile tekrar ediyor (teknede günde tek tur)", line, key, prev)
 		}
@@ -124,11 +155,14 @@ func Parse(r io.Reader) ([]Row, error) {
 	return rows, nil
 }
 
-func parseRow(line int, get func(string) string, hasCosts bool, col map[string]int) (Row, error) {
+func parseRow(line int, get func(string) string, hasCosts bool, col map[string]int, decimalComma bool) (Row, error) {
 	row := Row{Line: line}
 	var err error
 	if row.Date, err = dates.Parse(get("Tarih")); err != nil {
 		return row, fmt.Errorf("Tarih YYYY-MM-DD olmalı: %q", get("Tarih"))
+	}
+	if row.Date.Year() < 2000 {
+		return row, fmt.Errorf("Tarih 2000 yılından önce olamaz: %q", get("Tarih"))
 	}
 	if row.Capacity, err = strconv.Atoi(get("Tekne_Kapasitesi")); err != nil || row.Capacity < 1 || row.Capacity > 500 {
 		return row, fmt.Errorf("Tekne_Kapasitesi 1–500 arası tam sayı olmalı: %q", get("Tekne_Kapasitesi"))
@@ -136,7 +170,7 @@ func parseRow(line int, get func(string) string, hasCosts bool, col map[string]i
 	if row.Sold, err = strconv.Atoi(get("Satilan_Bilet")); err != nil || row.Sold < 0 || row.Sold > row.Capacity {
 		return row, fmt.Errorf("Satilan_Bilet 0 ile kapasite arasında olmalı: %q", get("Satilan_Bilet"))
 	}
-	if row.PriceKurus, err = parseTL(get("Bilet_Fiyati_TL")); err != nil {
+	if row.PriceKurus, err = parseTL(get("Bilet_Fiyati_TL"), decimalComma); err != nil {
 		return row, fmt.Errorf("Bilet_Fiyati_TL: %w", err)
 	}
 
@@ -172,7 +206,7 @@ func parseRow(line int, get func(string) string, hasCosts bool, col map[string]i
 	if hasCosts {
 		var v [4]int64
 		for i, c := range costColumns {
-			if v[i], err = parseTL(get(c)); err != nil {
+			if v[i], err = parseTL(get(c), decimalComma); err != nil {
 				return row, fmt.Errorf("%s: %w", c, err)
 			}
 		}
@@ -183,10 +217,18 @@ func parseRow(line int, get func(string) string, hasCosts bool, col map[string]i
 	return row, nil
 }
 
-// parseTL, "1050" veya "1050.50" biçimindeki TL değerini kuruşa çevirir.
-func parseTL(s string) (int64, error) {
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil || f < 0 || math.IsInf(f, 0) {
+// parseTL, "1050" veya "1050.50" biçimindeki TL değerini kuruşa çevirir. decimalComma ise
+// (noktalı virgüllü CSV) "1050,50" ve "1.050,50" da kabul edilir.
+func parseTL(s string, decimalComma bool) (int64, error) {
+	v := s
+	if decimalComma && strings.Contains(v, ",") {
+		v = strings.ReplaceAll(strings.ReplaceAll(v, ".", ""), ",", ".")
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || f < 0 || math.IsInf(f, 0) || math.IsNaN(f) || f > 1e9 {
+		if decimalComma {
+			return 0, fmt.Errorf("negatif olmayan sayı olmalı (ör. 1050 veya 1050,50): %q", s)
+		}
 		return 0, fmt.Errorf("negatif olmayan sayı olmalı (ör. 1050 veya 1050.50): %q", s)
 	}
 	return int64(math.Round(f * 100)), nil

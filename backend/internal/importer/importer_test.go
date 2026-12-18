@@ -4,6 +4,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"tekneturu/backend/internal/dates"
 )
 
 func TestParseEmbeddedDataset(t *testing.T) {
@@ -84,5 +87,61 @@ func TestParseOptionalColumnsAndBOM(t *testing.T) {
 	}
 	if r.Synthetic {
 		t.Error("Veri_Turu yokken kayıt gerçek veri sayılmalı")
+	}
+}
+
+func TestParseSemicolonDecimalComma(t *testing.T) {
+	in := "\ufeffTarih;Tekne_Kapasitesi;Satilan_Bilet;Bilet_Fiyati_TL;Yakit_Gideri_TL;Yemek_Gideri_TL;Personel_Gideri_TL;Diger_Gider_TL;Kampanya\r\n" +
+		"2024-06-01;24;20;1050,50;4.200,75;1500;3000;0;Erken rezervasyon\r\n" +
+		"2024-06-02;24;18;1100;4000,5;1500,25;3000;100;\r\n"
+	rows, err := Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("2 satır bekleniyordu, %d geldi", len(rows))
+	}
+	if rows[0].PriceKurus != 105050 || rows[0].Costs.Fuel != 420075 {
+		t.Errorf("ondalık virgül okunamadı: fiyat %d, yakıt %d", rows[0].PriceKurus, rows[0].Costs.Fuel)
+	}
+	if rows[1].Costs.Fuel != 400050 || rows[1].Costs.Food != 150025 || rows[1].PriceKurus != 110000 {
+		t.Errorf("ikinci satır yanlış: %+v %+v", rows[1], *rows[1].Costs)
+	}
+	if rows[0].Campaign != "Erken rezervasyon" || rows[1].Campaign != "" {
+		t.Errorf("kampanyalar yanlış: %q %q", rows[0].Campaign, rows[1].Campaign)
+	}
+}
+
+func TestParseCommaFileRejectsDecimalComma(t *testing.T) {
+	// Virgüllü dosyada tırnaklı "1050,50" belirsizdir; reddedilmeli.
+	in := "Tarih,Tekne_Kapasitesi,Satilan_Bilet,Bilet_Fiyati_TL\n2024-06-01,24,20,\"1050,50\"\n"
+	if _, err := Parse(strings.NewReader(in)); err == nil {
+		t.Fatal("virgüllü dosyada ondalık virgül reddedilmeli")
+	}
+}
+
+func TestParseWithBeforeRejectsTodayAndFuture(t *testing.T) {
+	const header = "Tarih,Tekne_Kapasitesi,Satilan_Bilet,Bilet_Fiyati_TL\n"
+	today := dates.Date(2026, time.December, 18)
+	if _, err := ParseWith(strings.NewReader(header+"2026-12-17,24,10,1000\n"), Options{Before: today}); err != nil {
+		t.Fatalf("dünkü tur kabul edilmeli: %v", err)
+	}
+	for _, d := range []string{"2026-12-18", "2027-01-05"} {
+		_, err := ParseWith(strings.NewReader(header+"2026-12-10,24,10,1000\n"+d+",24,10,1000\n"), Options{Before: today})
+		if err == nil || !strings.Contains(err.Error(), "satır 3") {
+			t.Errorf("%s reddedilmeli ve satır 3 belirtilmeli, hata: %v", d, err)
+		}
+	}
+	// Seçenek verilmezse (seed) gelecek satırlar Parse'ta reddedilmez.
+	if _, err := Parse(strings.NewReader(header + "2027-01-05,24,10,1000\n")); err != nil {
+		t.Fatalf("Parse gelecek tarihi reddetmemeli: %v", err)
+	}
+}
+
+func TestParseErrorHasLineNumber(t *testing.T) {
+	in := "Tarih;Tekne_Kapasitesi;Satilan_Bilet;Bilet_Fiyati_TL\n2024-06-01;24;20;1000\n2024-06-02;24;30;1000\n"
+	_, err := Parse(strings.NewReader(in))
+	if err == nil || !strings.HasPrefix(err.Error(), "satır 3:") {
+		t.Fatalf("satır 3 hatası bekleniyordu: %v", err)
 	}
 }
