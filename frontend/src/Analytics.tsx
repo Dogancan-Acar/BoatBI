@@ -597,8 +597,8 @@ export function Dashboard(props: Filters) {
       ? (completed.profit_kurus / completed.revenue_kurus) * 100
       : null
   const presets = [
-    { label: '2026 Sezonu', from: '2026-05-01', to: '2026-09-30' },
-    { label: '2025 Sezonu', from: '2025-05-01', to: '2025-09-30' },
+    { label: '2026 Sezonu', from: '2026-03-01', to: '2026-11-30' },
+    { label: '2025 Sezonu', from: '2025-03-01', to: '2025-11-30' },
   ]
   return (
     <div className="stack an">
