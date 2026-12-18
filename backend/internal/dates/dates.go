@@ -46,6 +46,37 @@ func DayType(t time.Time) string {
 	}
 }
 
+// Fethiye tur sezonları: yüksek (Haziran–Eylül), ara (Mayıs, Ekim), düşük (diğer aylar).
+const (
+	SeasonLow  = "low"
+	SeasonMid  = "mid"
+	SeasonHigh = "high"
+)
+
+// Season, tarihin düştüğü tur sezonunu döndürür.
+func Season(t time.Time) string {
+	switch t.Month() {
+	case time.June, time.July, time.August, time.September:
+		return SeasonHigh
+	case time.May, time.October:
+		return SeasonMid
+	default:
+		return SeasonLow
+	}
+}
+
+// SeasonLabel, sezonun Türkçe adını döndürür.
+func SeasonLabel(s string) string {
+	switch s {
+	case SeasonHigh:
+		return "Yüksek sezon"
+	case SeasonMid:
+		return "Ara sezon"
+	default:
+		return "Düşük sezon"
+	}
+}
+
 // MonthKey, "YYYY-MM" döndürür.
 func MonthKey(t time.Time) string { return t.Format("2006-01") }
 

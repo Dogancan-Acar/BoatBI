@@ -120,19 +120,14 @@ func quantile(vals []float64, q float64) float64 {
 	return s[lo] + (s[hi]-s[lo])*(pos-float64(lo))
 }
 
-func monthDistance(a, b time.Month) int {
-	d := int(a) - int(b)
-	if d < 0 {
-		d = -d
-	}
-	return d
-}
-
 // buildSamples, tamamlanmış ve katılımı tam turları referans fiyata göre normalize eder.
+// Referans, aynı yıl, sezon ve gün tipindeki medyan fiyattır; böylece sezonun hem fiyatı hem
+// talebi birlikte yükseltmesi fiyat etkisi sanılmaz.
 func buildSamples(history []domain.Trip, before time.Time) []sample {
 	type refKey struct {
-		year int
-		dt   string
+		year   int
+		season string
+		dt     string
 	}
 	prices := map[refKey][]float64{}
 	var usable []domain.Trip
@@ -141,12 +136,12 @@ func buildSamples(history []domain.Trip, before time.Time) []sample {
 			continue
 		}
 		usable = append(usable, t)
-		k := refKey{t.TripDate.Year(), t.DayType()}
+		k := refKey{t.TripDate.Year(), dates.Season(t.TripDate), t.DayType()}
 		prices[k] = append(prices[k], float64(t.UnitPriceKurus))
 	}
 	out := make([]sample, 0, len(usable))
 	for _, t := range usable {
-		ref := median(prices[refKey{t.TripDate.Year(), t.DayType()}])
+		ref := median(prices[refKey{t.TripDate.Year(), dates.Season(t.TripDate), t.DayType()}])
 		if ref <= 0 {
 			continue
 		}
@@ -212,8 +207,8 @@ func BuildForecast(in ForecastInput) Forecast {
 		criteria []string
 		match    func(sample) bool
 	}{
-		{[]string{"Aynı tekne", DayTypeLabel(dt), "Aynı sezon dönemi"}, func(s sample) bool {
-			return s.trip.DayType() == dt && monthDistance(s.trip.TripDate.Month(), in.TargetDate.Month()) <= 1
+		{[]string{"Aynı tekne", DayTypeLabel(dt), dates.SeasonLabel(dates.Season(in.TargetDate))}, func(s sample) bool {
+			return s.trip.DayType() == dt && dates.Season(s.trip.TripDate) == dates.Season(in.TargetDate)
 		}},
 		{[]string{"Aynı tekne", DayTypeLabel(dt)}, func(s sample) bool { return s.trip.DayType() == dt }},
 		{[]string{"Aynı tekne"}, func(s sample) bool { return true }},
@@ -260,7 +255,7 @@ func BuildForecast(in ForecastInput) Forecast {
 	}
 	a, b, slopeNote := fitLine(xs, ys)
 	f.Assumptions = append(f.Assumptions,
-		"Benzer geçmiş turlarda gözlenen doluluk ile göreli fiyat (aynı yıl ve gün tipindeki medyan fiyata oran) arasındaki doğrusal ilişki kullanıldı.")
+		"Benzer geçmiş turlarda gözlenen doluluk ile göreli fiyat (aynı yıl, sezon ve gün tipindeki medyan fiyata oran) arasındaki doğrusal ilişki kullanıldı.")
 	if slopeNote != "" {
 		f.Assumptions = append(f.Assumptions, slopeNote)
 	}

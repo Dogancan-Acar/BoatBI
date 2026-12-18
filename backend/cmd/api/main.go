@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,10 +12,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"tekneturu/backend/internal/config"
 	"tekneturu/backend/internal/dates"
 	"tekneturu/backend/internal/db"
 	"tekneturu/backend/internal/httpapi"
+	"tekneturu/backend/internal/importer"
 	"tekneturu/backend/internal/seed"
 	"tekneturu/backend/internal/store"
 )
@@ -62,6 +68,8 @@ func run() error {
 		return err
 	case "seed":
 		return seed.Run(ctx, pool, clock.Today())
+	case "import":
+		return importCSV(ctx, pool, os.Args[2:])
 	case "serve":
 		handler, err := httpapi.New(cfg, store.New(pool), clock)
 		if err != nil {
@@ -79,6 +87,41 @@ func run() error {
 			return srv.Shutdown(stop)
 		}
 	default:
-		return fmt.Errorf("geçersiz komut %q (serve, migrate, seed)", cmd)
+		return fmt.Errorf("geçersiz komut %q (serve, migrate, seed, import)", cmd)
 	}
+}
+
+// importCSV, bir teknenin tamamlanmış tur geçmişini CSV'den yükler:
+//
+//	api import -boat <slug> -file <yol.csv>
+func importCSV(ctx context.Context, pool *pgxpool.Pool, args []string) error {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	slug := fs.String("boat", "", "teknenin slug değeri (ör. prenses-mirac)")
+	path := fs.String("file", "", "CSV dosya yolu")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *slug == "" || *path == "" {
+		return errors.New("kullanım: api import -boat <slug> -file <yol.csv>")
+	}
+	f, err := os.Open(*path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rows, err := importer.Parse(f)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var boatID uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM boats WHERE slug=$1`, *slug).Scan(&boatID); err != nil {
+			return fmt.Errorf("%q slug'lı tekne bulunamadı", *slug)
+		}
+		res, err := importer.Load(ctx, tx, boatID, rows)
+		if err == nil {
+			slog.Info("İçe aktarma tamamlandı", "tekne", *slug, "eklenen", res.Inserted, "atlanan_mevcut_tarih", res.Skipped)
+		}
+		return err
+	})
 }
