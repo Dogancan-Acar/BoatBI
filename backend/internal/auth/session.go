@@ -1,4 +1,6 @@
-// Package auth, demo admin oturumu için HMAC imzalı, durum tutmayan cookie oturumu sağlar.
+// Package auth, admin oturumları için HMAC imzalı, durum tutmayan cookie oturumu sağlar.
+// Oturum yalnız sunucunun SESSION_SECRET'i ile imzalanabilir; kullanıcı adı ve işletme
+// kimliği imzanın kapsamındadır.
 package auth
 
 import (
@@ -41,7 +43,7 @@ func NewManager(secret, username, password string, secureCookie bool) *Manager {
 // SetClock testler için.
 func (m *Manager) SetClock(now func() time.Time) { m.now = now }
 
-// CheckCredentials, sabit zamanlı karşılaştırma yapar.
+// CheckCredentials, ortam değişkenindeki demo admin için sabit zamanlı karşılaştırma yapar.
 func (m *Manager) CheckCredentials(username, password string) bool {
 	uh := sha256.Sum256([]byte(username))
 	ue := sha256.Sum256([]byte(m.username))
@@ -86,14 +88,17 @@ func (m *Manager) Decode(token string) (Session, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return s, ErrInvalidSession
 	}
-	if s.Username != m.username || m.now().Unix() >= s.ExpiresAt || s.OperatorID == uuid.Nil {
+	// Kullanıcı adı herhangi bir admin hesabı olabilir; içerik imzayla korunduğu için
+	// yalnız süre ve işletme kimliği denetlenir.
+	if s.Username == "" || m.now().Unix() >= s.ExpiresAt || s.OperatorID == uuid.Nil {
 		return s, ErrInvalidSession
 	}
 	return s, nil
 }
 
-func (m *Manager) NewSession(operatorID uuid.UUID) Session {
-	return Session{Username: m.username, OperatorID: operatorID, ExpiresAt: m.now().Add(SessionTTL).Unix()}
+// NewSession, verilen admin kullanıcısı ve işletme için oturum oluşturur.
+func (m *Manager) NewSession(username string, operatorID uuid.UUID) Session {
+	return Session{Username: username, OperatorID: operatorID, ExpiresAt: m.now().Add(SessionTTL).Unix()}
 }
 
 // Cookie, oturum cookie'sini üretir (httpOnly, SameSite=Lax).
