@@ -64,7 +64,7 @@ function Login() {
           <Brand />
           <div>
             <h1>İşletme girişi</h1>
-            <p className="muted">Turlarınızı ve rezervasyonlarınızı yönetin.</p>
+            <p className="muted">Turlarınızı, doluluğunuzu ve kârlılığınızı tek ekrandan yönetin.</p>
           </div>
           <label>
             Kullanıcı adı
@@ -96,7 +96,7 @@ function Login() {
           <button className="primary" disabled={busy}>
             {busy ? 'Giriş yapılıyor…' : 'Giriş yap'} <ArrowRight size={18} />
           </button>
-          <small className="muted">Demo ortamı · Geçmiş tur verileri sentetiktir.</small>
+          <small className="muted">BootIQ · Demo ortamı · Geçmiş tur verileri sentetiktir.</small>
         </form>
       </div>
     </main>
@@ -143,7 +143,9 @@ function Admin() {
     <>
       <header className="top">
         <div className="bar">
-          <Brand />
+          <NavLink to="/admin" className="brand-link" aria-label="BootIQ ana sayfa">
+            <Brand />
+          </NavLink>
           <nav className={open ? 'visible' : ''} aria-label="Ana menü">
             {links.map(([path, title]) => (
               <NavLink key={path} end to={'/admin' + path} onClick={() => setOpen(false)}>
@@ -193,7 +195,7 @@ function Admin() {
       </main>
       {me.data && (
         <footer className="operator">
-          {me.data.operator.name} · {me.data.username}
+          BootIQ · {me.data.operator.name} · {me.data.username}
         </footer>
       )}
     </>

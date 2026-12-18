@@ -132,12 +132,7 @@ export const dateLabel = (iso: string) =>
 export function Brand() {
   return (
     <span className="brand">
-      <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
-        <path fill="#0B6FA4" d="M21 2 4 25h17z" />
-        <path fill="#39a9b2" d="M24 9v16h12z" />
-        <path fill="currentColor" d="M1 28h38l-6 6H9z" />
-      </svg>
-      Pruva
+      <img src="/logo.png" alt="BootIQ" width={491} height={220} />
     </span>
   )
 }

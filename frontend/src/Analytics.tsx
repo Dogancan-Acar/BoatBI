@@ -216,7 +216,7 @@ function Upcoming({ next, totals }: { next: NextTrip | null; totals: Overview['u
           <h2>
             Yaklaşan turlar <span>· {num(totals.trip_count)} tur</span>
           </h2>
-          <Link to={'/admin/forecast' + params}>Fiyatları karşılaştır →</Link>
+          <span className="an-tag an-tag-expected">Beklenen · Rezervasyon</span>
         </div>
         <dl className="an-metrics">
           <Metric label="Rezervasyonlu kişi">
@@ -225,6 +225,9 @@ function Upcoming({ next, totals }: { next: NextTrip | null; totals: Overview['u
           <Metric label="Beklenen doluluk">{pct(totals.expected_occupancy_pct)}</Metric>
           <Metric label="Rezervasyon tutarı">{money(totals.booked_amount_kurus)}</Metric>
         </dl>
+        <div className="an-inline-action">
+          <Link to={'/admin/forecast' + params}>Fiyat senaryolarını karşılaştır →</Link>
+        </div>
       </div>
     </section>
   )
@@ -407,23 +410,39 @@ function Comparison({ data }: { data: Overview }) {
               <span>{num(d.trip_count)} tur</span>
               <span>Ort. fiyat {money(d.avg_unit_price_kurus)}</span>
             </div>
+            {(d.revenue_kurus != null || d.profit_kurus != null) && (
+              <div className="an-day-fin muted">
+                <span>Gelir {money(d.revenue_kurus)}</span>
+                <span>
+                  Net kâr{' '}
+                  <strong
+                    style={{
+                      color:
+                        d.profit_kurus == null
+                          ? undefined
+                          : d.profit_kurus < 0
+                            ? 'var(--red)'
+                            : 'var(--green)',
+                    }}
+                  >
+                    {money(d.profit_kurus)}
+                  </strong>
+                </span>
+              </div>
+            )}
           </div>
         ))}
       </div>
       <div>
         <div className="an-space">
           <h2>Tur karşılaştırması</h2>
-          <select
-            aria-label="Karşılaştırma ölçütü"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-          >
+          <div className="an-toggle" role="group" aria-label="Karşılaştırma ölçütü">
             {Object.entries(groups).map(([id, g]) => (
-              <option key={id} value={id}>
+              <button key={id} type="button" aria-pressed={type === id} onClick={() => setType(id)}>
                 {g.label}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
         </div>
         {!group.rows.length ? (
           <p className="muted">Bu ölçüte ait kayıt yok.</p>
@@ -482,22 +501,43 @@ function ReportView({ data, latest }: { data: Report; latest?: boolean }) {
   })
   return (
     <div className="an-report">
-      <strong>{data.label}</strong>
-      <div className="muted">
-        {timestamp}
-        {data.cached && ' · Önbellekten'}
+      <div className="an-report-head">
+        <span className="an-source">{data.label}</span>
+        <span className="muted">
+          {timestamp}
+          {data.cached && ' · Önbellekten'}
+        </span>
       </div>
-      <p>{report.overview}</p>
-      {!latest && (
+      <p className="an-overview">{report.overview}</p>
+      {latest ? (
+        !!report.findings?.length && (
+          <ul className="an-brief-findings">
+            {report.findings.slice(0, 2).map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
+          </ul>
+        )
+      ) : (
         <>
-          <Notes notes={report.findings} />
-          {report.recommendations?.map((r, i) => (
-            <p key={i}>
-              <strong>{r.title}</strong>
-              <br />
-              {r.reason}
-            </p>
-          ))}
+          {!!report.findings?.length && (
+            <>
+              <h3>Temel bulgular</h3>
+              <Notes notes={report.findings} />
+            </>
+          )}
+          {!!report.recommendations?.length && (
+            <>
+              <h3>Öneriler</h3>
+              <div className="an-recs">
+                {report.recommendations.map((r, i) => (
+                  <div className="an-rec" key={i}>
+                    <strong>{r.title}</strong>
+                    <p>{r.reason}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
           {!!report.limitations?.length && (
             <>
               <h3>Sınırlamalar</h3>
@@ -510,16 +550,18 @@ function ReportView({ data, latest }: { data: Report; latest?: boolean }) {
   )
 }
 
-function Latest({ boatId }: { boatId: string }) {
+function Latest({ boatId, boats }: { boatId: string; boats: Boat[] }) {
   const { data, error, loading, reload } = useData<Report | null>(
-    boatId ? '/admin/ai/reports/latest' + query({ boat_id: boatId }) : null,
+    '/admin/ai/reports/latest' + query({ boat_id: boatId }),
   )
+  const reportBoat = data ? boats.find((b) => b.id === data.boat_id)?.name : undefined
   return (
     <aside className="an-latest">
-      <h3>Son tekne analizi</h3>
-      {!boatId ? (
-        <p>Analizi görmek için bir tekne seçin.</p>
-      ) : error ? (
+      <div className="an-space">
+        <h3>Son tekne analizi</h3>
+        {!boatId && reportBoat && <span className="muted">{reportBoat}</span>}
+      </div>
+      {error ? (
         <Retry error={error} reload={reload} />
       ) : loading ? (
         <p role="status">Analiz yükleniyor…</p>
@@ -534,7 +576,7 @@ function Latest({ boatId }: { boatId: string }) {
           karşılaştırabilirsiniz.
         </p>
       )}
-      <Link to="/admin/forecast">Tahmin ve analiz →</Link>
+      <Link to={'/admin/forecast' + query({ boat_id: boatId })}>Tahmin ve analiz →</Link>
     </aside>
   )
 }
@@ -550,6 +592,14 @@ export function Dashboard(props: Filters) {
   const dates = range ?? data?.range ?? { from: '', to: '' }
   const completed = data?.completed
   const dateParams = { boat_id: props.boatId, ...dates }
+  const margin =
+    completed?.revenue_kurus != null && completed.revenue_kurus > 0 && completed.profit_kurus != null
+      ? (completed.profit_kurus / completed.revenue_kurus) * 100
+      : null
+  const presets = [
+    { label: '2026 Sezonu', from: '2026-05-01', to: '2026-09-30' },
+    { label: '2025 Sezonu', from: '2025-05-01', to: '2025-09-30' },
+  ]
   return (
     <div className="stack an">
       <div className="page-head">
@@ -583,7 +633,26 @@ export function Dashboard(props: Filters) {
             onChange={(e) => setRange({ ...dates, to: e.target.value })}
           />
         </label>
-        {range && <button onClick={() => setRange(undefined)}>Tarihleri sıfırla</button>}
+        <div className="an-presets" role="group" aria-label="Hızlı dönem seçimi">
+          {presets.map((p) => {
+            const active = range?.from === p.from && range?.to === p.to
+            return (
+              <button
+                key={p.label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setRange({ from: p.from, to: p.to })}
+              >
+                {p.label}
+              </button>
+            )
+          })}
+          {range && (
+            <button type="button" onClick={() => setRange(undefined)}>
+              Sıfırla
+            </button>
+          )}
+        </div>
       </div>
       {invalid ? (
         <p role="alert" className="error">
@@ -601,7 +670,7 @@ export function Dashboard(props: Filters) {
               <h2>
                 Tamamlanan turlar <span>· {num(completed.trip_count)} tur</span>
               </h2>
-              <span className="muted">Katılıma göre hesaplanan gelir</span>
+              <span className="an-tag an-tag-realized">Gerçekleşen · Katılım</span>
             </div>
             {!completed.trip_count ? (
               <p>Bu dönemde tamamlanan tur yok. Geçmiş bir tarih aralığı seçin.</p>
@@ -616,6 +685,7 @@ export function Dashboard(props: Filters) {
                   <Metric label="Gider">{money(completed.cost_kurus)}</Metric>
                   <Metric label="Net kâr" profit={completed.profit_kurus}>
                     {money(completed.profit_kurus)}
+                    {margin != null && <small> ({pct(margin)} marj)</small>}
                   </Metric>
                 </dl>
                 {completed.trips_missing_costs > 0 && (
@@ -634,7 +704,7 @@ export function Dashboard(props: Filters) {
                 )}
                 <div className="an-columns an-history">
                   <Monthly months={data.monthly ?? []} />
-                  <Latest boatId={props.boatId} />
+                  <Latest boatId={props.boatId} boats={props.boats} />
                 </div>
               </>
             )}
@@ -653,7 +723,13 @@ export function Dashboard(props: Filters) {
 
 function Scenarios({ data }: { data: Projection }) {
   const best = data.scenarios?.find((s) => s.label === data.best_scenario_label)
+  const current = data.scenarios?.find((s) => s.is_current)
   const insufficient = data.confidence === 'insufficient' || !data.scenarios?.length
+  const hasProfit = data.scenarios?.some((s) => s.expected_profit_kurus != null)
+  const profitDiff =
+    best?.expected_profit_kurus != null && current?.expected_profit_kurus != null
+      ? best.expected_profit_kurus - current.expected_profit_kurus
+      : null
   return (
     <section className="panel">
       <div className="an-space">
@@ -663,7 +739,9 @@ function Scenarios({ data }: { data: Projection }) {
             · {dateLabel(data.trip_date)} · {dayNames[data.day_type]}
           </span>
         </h2>
-        <span className={data.confidence === 'high' ? 'muted' : 'an-caution'}>
+        <span
+          className={data.confidence === 'high' ? 'an-tag an-tag-realized' : 'an-tag an-tag-caution'}
+        >
           Güven düzeyi · {confidence[data.confidence]}
         </span>
       </div>
@@ -675,7 +753,11 @@ function Scenarios({ data }: { data: Projection }) {
         <Metric label="Benzer tur">{num(data.sample_size)}</Metric>
         {!insufficient && best && best.expected_profit_kurus != null && (
           <Metric label="En yüksek beklenen kâr" profit={best.expected_profit_kurus}>
-            {money(best.expected_profit_kurus)} <small>({best.label})</small>
+            {money(best.expected_profit_kurus)}{' '}
+            <small>
+              ({best.label}
+              {profitDiff != null && profitDiff > 0 ? ' · +' + money(profitDiff) : ''})
+            </small>
           </Metric>
         )}
       </dl>
@@ -687,10 +769,60 @@ function Scenarios({ data }: { data: Projection }) {
       ) : (
         <>
           <div className="an-history">
-            <h3>Fiyat senaryoları</h3>
-            <p className="muted">
-              Beklenen değerler geçmiş turlara dayanır. Tur fiyatı otomatik değişmez.
-            </p>
+            <div className="an-space">
+              <h3>Fiyat senaryoları</h3>
+              <span className="muted">Beklenen değerler · Tur fiyatı otomatik değişmez</span>
+            </div>
+            <div className="an-key">
+              <span>
+                <i style={{ background: '#153c62' }} />
+                Beklenen gelir (₺)
+              </span>
+              {hasProfit && (
+                <span>
+                  <i style={{ background: '#168174' }} />
+                  Beklenen net kâr (₺)
+                </span>
+              )}
+            </div>
+            <div className="an-plot an-plot-sm">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={data.scenarios}
+                  margin={{ top: 8, bottom: 0, left: 0, right: 4 }}
+                  barGap={4}
+                >
+                  <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tickMargin={8} />
+                  <YAxis
+                    width={62}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(n: number) => compact.format(n / 100)}
+                  />
+                  <ReferenceLine y={0} stroke="var(--line)" />
+                  <Tooltip cursor={{ fill: '#eef4f8' }} formatter={(value) => money(value as Value)} />
+                  <Bar
+                    dataKey="expected_revenue_kurus"
+                    name="Beklenen gelir"
+                    fill="#153c62"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={42}
+                    isAnimationActive={false}
+                  />
+                  {hasProfit && (
+                    <Bar
+                      dataKey="expected_profit_kurus"
+                      name="Beklenen net kâr"
+                      fill="#168174"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={42}
+                      isAnimationActive={false}
+                    />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
           <div className="table-wrap">
             <table>
@@ -708,8 +840,14 @@ function Scenarios({ data }: { data: Projection }) {
               </thead>
               <tbody>
                 {data.scenarios.map((s) => (
-                  <tr key={s.label} className={s.is_current ? 'an-current' : ''}>
-                    <td>{s.label}</td>
+                  <tr
+                    key={s.label}
+                    className={s.is_current ? 'an-current' : s === best ? 'an-best-row' : undefined}
+                  >
+                    <td>
+                      {s.label}
+                      {s === best && <span className="an-best-pill">Önerilen</span>}
+                    </td>
                     <td>{money(s.unit_price_kurus)}</td>
                     <td>
                       {num(s.expected_passengers)}

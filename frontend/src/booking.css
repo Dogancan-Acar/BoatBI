@@ -19,8 +19,8 @@
   color: var(--muted);
   font-size: 14px;
 }
-.booking-header .brand {
-  color: var(--ink);
+.booking-header .brand img {
+  height: 34px;
 }
 .booking-layout,
 .booking-message {
