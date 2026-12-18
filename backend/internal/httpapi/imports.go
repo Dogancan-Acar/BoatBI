@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -98,29 +97,21 @@ func (s *server) importTrips(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	rows, err := importer.ParseWith(bytes.NewReader(data), importer.Options{Before: s.clock.Today()})
+	rows, err := importer.ParseWith(bytes.NewReader(data), importer.Options{Before: s.clock.Today(), MaxRows: maxImportRows})
 	if err != nil {
 		return importFileErr(err.Error())
 	}
-	if len(rows) > maxImportRows {
-		return importFileErr("Tek seferde en fazla 5000 satır yüklenebilir; dosyayı bölün.")
-	}
-
 	summary := importSummary(rows)
 	summary["dry_run"] = dryRun
 	if dryRun {
-		days := make([]time.Time, len(rows))
-		for i, r := range rows {
-			days[i] = r.Date
-		}
-		existing, err := s.db.ExistingTripDates(ctx, boatID, days)
+		existing, err := s.db.CountExistingTripDates(ctx, boatID, rows)
 		if err != nil {
 			return err
 		}
-		summary["inserted"] = len(rows) - len(existing)
-		summary["skipped_existing"] = len(existing)
+		summary["inserted"] = len(rows) - existing
+		summary["skipped_existing"] = existing
 	} else {
-		res, err := s.db.ImportHistory(ctx, boatID, rows)
+		res, err := s.db.ImportHistory(ctx, operator(c), boatID, rows)
 		if err != nil {
 			return err
 		}

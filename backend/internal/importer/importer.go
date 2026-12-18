@@ -81,6 +81,8 @@ type Options struct {
 	// Before sıfır değilse, tarihi Before ve sonrasında olan satırlar reddedilir
 	// (ör. bugün: yalnız geçmiş turlar yüklenebilir).
 	Before time.Time
+	// MaxRows sıfırsa satır sayısı sınırsızdır.
+	MaxRows int
 }
 
 // Parse, CSV'yi okur ve satırları doğrular. Hatalar satır numarasıyla döner.
@@ -93,7 +95,24 @@ func ParseWith(r io.Reader, opt Options) ([]Row, error) {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("başlık satırı okunamadı: %w", err)
 	}
-	semicolon := strings.Count(first, ";") > strings.Count(first, ",")
+	first = strings.TrimPrefix(first, "\ufeff")
+	var commas, semicolons int
+	quoted := false
+	for _, c := range first {
+		if c == '"' {
+			quoted = !quoted
+		}
+		if quoted {
+			continue
+		}
+		switch c {
+		case ',':
+			commas++
+		case ';':
+			semicolons++
+		}
+	}
+	semicolon := semicolons > commas
 	cr := csv.NewReader(io.MultiReader(strings.NewReader(first), br))
 	cr.FieldsPerRecord = -1
 	if semicolon {
@@ -105,7 +124,7 @@ func ParseWith(r io.Reader, opt Options) ([]Row, error) {
 	}
 	col := map[string]int{}
 	for i, h := range header {
-		col[strings.TrimSpace(strings.TrimPrefix(h, "\ufeff"))] = i
+		col[strings.TrimSpace(h)] = i
 	}
 	for _, req := range RequiredColumns {
 		if _, ok := col[req]; !ok {
@@ -121,14 +140,22 @@ func ParseWith(r io.Reader, opt Options) ([]Row, error) {
 
 	var rows []Row
 	seen := map[string]int{}
-	for line := 2; ; line++ {
+	for {
 		rec, err := cr.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("satır %d: %w", line, err)
+			var parseErr *csv.ParseError
+			if errors.As(err, &parseErr) {
+				return nil, fmt.Errorf("satır %d: %w", parseErr.StartLine, err)
+			}
+			return nil, err
 		}
+		if opt.MaxRows > 0 && len(rows) == opt.MaxRows {
+			return nil, fmt.Errorf("tek seferde en fazla %d satır yüklenebilir; dosyayı bölün", opt.MaxRows)
+		}
+		line, _ := cr.FieldPos(0)
 		get := func(name string) string {
 			if i, ok := col[name]; ok && i < len(rec) {
 				return strings.TrimSpace(rec[i])
@@ -158,8 +185,11 @@ func ParseWith(r io.Reader, opt Options) ([]Row, error) {
 func parseRow(line int, get func(string) string, hasCosts bool, col map[string]int, decimalComma bool) (Row, error) {
 	row := Row{Line: line}
 	var err error
-	if row.Date, err = dates.Parse(get("Tarih")); err != nil {
-		return row, fmt.Errorf("Tarih YYYY-MM-DD olmalı: %q", get("Tarih"))
+	date := get("Tarih")
+	if row.Date, err = dates.Parse(date); err != nil {
+		if row.Date, err = time.Parse("2.1.2006", date); err != nil {
+			return row, fmt.Errorf("Tarih YYYY-AA-GG veya GG.AA.YYYY olmalı: %q", date)
+		}
 	}
 	if row.Date.Year() < 2000 {
 		return row, fmt.Errorf("Tarih 2000 yılından önce olamaz: %q", get("Tarih"))
@@ -213,7 +243,7 @@ func parseRow(line int, get func(string) string, hasCosts bool, col map[string]i
 		row.Costs = &Costs{Fuel: v[0], Food: v[1], Staff: v[2], Other: v[3]}
 	}
 
-	row.Synthetic = strings.Contains(strings.ToUpper(get("Veri_Turu")), "SENTETIK")
+	row.Synthetic = strings.Contains(strings.ReplaceAll(strings.ToUpper(get("Veri_Turu")), "İ", "I"), "SENTETIK")
 	return row, nil
 }
 
@@ -315,7 +345,10 @@ func loadCampaigns(ctx context.Context, tx pgx.Tx, boatID uuid.UUID, rows []Row)
 			name = string([]rune(name)[:80])
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO campaigns(id,boat_id,name,kind,discount_percent,start_date,end_date,created_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO NOTHING`,
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE
+ SET start_date = LEAST(campaigns.start_date, EXCLUDED.start_date),
+     end_date = GREATEST(campaigns.end_date, EXCLUDED.end_date)
+ WHERE EXCLUDED.start_date < campaigns.start_date OR EXCLUDED.end_date > campaigns.end_date`,
 			cid, boatID, name, campaignKind(k.name), s.pct, s.start, s.end, dates.AddDays(s.start, -14))
 		if err != nil {
 			return nil, fmt.Errorf("kampanya %q: %w", name, err)
