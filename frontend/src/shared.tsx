@@ -36,7 +36,9 @@ async function request<T>(
     signal,
     ...(body === undefined
       ? {}
-      : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+      : body instanceof FormData
+        ? { body } // multipart: Content-Type sınırıyla birlikte tarayıcı belirler
+        : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
   }).catch(() => {
     throw new Error('Bağlantı kurulamadı. İnternet bağlantınızı kontrol edin.')
   })

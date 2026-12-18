@@ -1,0 +1,127 @@
+.imp .page-head {
+  align-items: start;
+}
+.imp .page-head p {
+  max-width: 62ch;
+  margin-top: 6px;
+}
+.imp-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 2fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+.imp-form :is(select, input) {
+  width: 100%;
+}
+.imp-form input[type='file'] {
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.imp-form small {
+  font-weight: 400;
+  font-size: 13px;
+}
+.imp-actions {
+  padding-top: 27px;
+  flex-wrap: nowrap;
+}
+.imp-wide {
+  grid-column: 1 / -1;
+}
+.imp-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.imp-summary div {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.imp-summary dt {
+  font-size: 14px;
+  color: var(--muted);
+}
+.imp-summary dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.imp-good {
+  color: var(--green);
+}
+.imp-tag {
+  display: inline-block;
+  font-size: 14px;
+  color: #7c4f10;
+  background: rgba(178, 106, 0, 0.09);
+  border: 1px solid rgba(178, 106, 0, 0.22);
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+.imp-columns td {
+  white-space: normal;
+  text-align: left;
+  vertical-align: top;
+}
+.imp-columns th {
+  text-align: left;
+}
+.imp-columns td:first-child {
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+.imp-columns td:nth-child(2) {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.imp-columns code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+}
+@media (max-width: 720px) {
+  .imp-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .imp-actions {
+    padding-top: 0;
+    flex-wrap: wrap;
+  }
+  .imp-actions button {
+    flex: 1 1 100%;
+  }
+  .imp-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .imp-summary dd {
+    font-size: 17px;
+  }
+  .imp-columns,
+  .imp-columns tbody,
+  .imp-columns tr,
+  .imp-columns td {
+    display: block;
+  }
+  .imp-columns thead {
+    display: none;
+  }
+  .imp-columns tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .imp-columns tbody tr:last-child {
+    border: 0;
+  }
+  .imp-columns td {
+    border: 0;
+    padding: 2px 0;
+  }
+  .imp-columns td:first-child {
+    max-width: none;
+  }
+}
