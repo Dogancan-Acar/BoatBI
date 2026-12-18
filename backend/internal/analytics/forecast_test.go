@@ -151,3 +151,49 @@ func TestBuildForecastInsufficientAndWidened(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildForecastReservedFloorNoteAndRefPrice(t *testing.T) {
+	boatID := uuid.New()
+	boat := domain.Boat{ID: boatID, Name: "Prenses Miraç", Capacity: 24}
+	target := dates.Date(2026, time.December, 18)
+
+	// Düşük sezon hafta içi geçmişi: 1000 TL medyan, ortalama ~8 kişi (6..11).
+	prices := []int64{85000, 90000, 95000, 100000, 105000, 110000, 115000, 120000}
+	attended := []int{11, 10, 9, 8, 8, 7, 6, 6}
+	var history []domain.Trip
+	d := dates.Date(2026, time.March, 2)
+	for i := range prices {
+		for dates.DayType(d) != dates.Weekday {
+			d = dates.AddDays(d, 1)
+		}
+		history = append(history, makeCompletedTrip(boatID, d, 24, prices[i], attended[i], nil, domain.OriginSynthetic))
+		d = dates.AddDays(d, 1)
+	}
+
+	// Tur şimdiden 14 rezervasyona ulaşmışsa tüm senaryolar 14'e sabitlenir ve açıklama notu düşülür.
+	overbooked := domain.Trip{
+		ID: uuid.New(), BoatID: boatID, BoatName: boat.Name, TripDate: target,
+		Status: domain.TripScheduled, Capacity: 24, UnitPriceKurus: 90000,
+		ReservedPassengers: 14, BookedAmountKurus: 14 * 90000,
+	}
+	fc := BuildForecast(ForecastInput{Boat: boat, TargetDate: target, Trip: &overbooked, History: history})
+	found := false
+	for _, lim := range fc.Limitations {
+		if len(lim) > 20 && lim[:29] == "Bu turdaki mevcut rezervasyon" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("tüm senaryolar mevcut rezervasyona sabitlendiğinde açıklama notu bekleniyor: %+v", fc.Limitations)
+	}
+	// İndirimli 900 TL fiyat medyan 1025 TL'ye oranlandığı için Mevcut (900 TL) daha yüksek talep (rel < 1) beklemeli.
+	openTrip := overbooked
+	openTrip.ReservedPassengers = 2
+	openTrip.BookedAmountKurus = 2 * 90000
+	fcOpen := BuildForecast(ForecastInput{Boat: boat, TargetDate: target, Trip: &openTrip, History: history})
+	if fcOpen.Scenarios[0].ExpectedPassengers <= fcOpen.Scenarios[4].ExpectedPassengers {
+		t.Fatalf("açık kapasitede -%%20 senaryosu +%%20'den fazla yolcu beklemeli: %d <= %d",
+			fcOpen.Scenarios[0].ExpectedPassengers, fcOpen.Scenarios[4].ExpectedPassengers)
+	}
+}

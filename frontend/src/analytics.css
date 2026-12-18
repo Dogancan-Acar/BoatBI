@@ -361,6 +361,16 @@
   color: #925200;
   font-weight: 500;
 }
+.an-info {
+  margin-top: 16px;
+  padding: 12px 15px;
+  border-radius: 8px;
+  border-left: 3px solid var(--blue);
+  background: #f3f9fd;
+  color: var(--ink);
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
 .an-foot ul {
   display: inline;
   padding: 0;

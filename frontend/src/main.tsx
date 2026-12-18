@@ -9,7 +9,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom'
-import { ArrowRight, LogOut, Menu, X, Eye, EyeOff } from 'lucide-react'
+import { ArrowRight, Building2, Check, Eye, EyeOff, LogOut, Menu, X } from 'lucide-react'
 import { api, ApiError, Brand, useData, type Boat } from './shared'
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-ext-400.css'
@@ -56,17 +56,36 @@ function Login() {
   return (
     <main className="login">
       <div className="welcome">
-        <figure>
-          <img src="/mirac.jpg" alt="Denizde Prenses Miraç tur teknesi" />
-          <figcaption>
-            Prenses Miraç <span>Fethiye, Muğla</span>
-          </figcaption>
-        </figure>
+        <aside className="welcome-intro">
+          <div>
+            <span className="welcome-eyebrow">Fethiye · Günlük Tur İşletmeleri</span>
+            <h2>Tekne turu karar destek ve QR rezervasyon platformu</h2>
+            <p>
+              Her işletme kendi teknesini, rezervasyonlarını, giderlerini ve fiyat senaryolarını
+              yalıtılmış panelinde yönetir.
+            </p>
+          </div>
+          <ul className="welcome-points">
+            <li>
+              <Check size={17} aria-hidden="true" />
+              <span>Her tekneye kalıcı QR kod ve mobil rezervasyon akışı</span>
+            </li>
+            <li>
+              <Check size={17} aria-hidden="true" />
+              <span>Yaklaşan beklenen doluluk ile tamamlanan gelir ve net kâr ayrımı</span>
+            </li>
+            <li>
+              <Check size={17} aria-hidden="true" />
+              <span>Geçmiş turlara dayalı fiyat senaryoları ve kurallı / AI analiz</span>
+            </li>
+          </ul>
+          <span className="welcome-foot">BootIQ · Boat Intelligence</span>
+        </aside>
         <form onSubmit={login} className="stack">
           <Brand />
           <div>
             <h1>İşletme girişi</h1>
-            <p className="muted">Turlarınızı, doluluğunuzu ve kârlılığınızı tek ekrandan yönetin.</p>
+            <p className="muted">İşletme hesabınızla giriş yaparak kendi filonuzu yönetin.</p>
           </div>
           <label>
             Kullanıcı adı
@@ -170,6 +189,22 @@ function Admin() {
         </div>
       </header>
       <main className="workspace">
+        {me.data && (
+          <div className="operator-banner" role="region" aria-label="Aktif işletme">
+            <div className="operator-id">
+              <Building2 size={17} aria-hidden="true" />
+              <strong>{me.data.operator.name}</strong>
+              <span className="muted">· {me.data.username}</span>
+            </div>
+            {fleet.data && (
+              <span className="operator-fleet muted">
+                {fleet.data.length
+                  ? `${fleet.data.length} tekne · ${fleet.data.map((b) => b.name).join(', ')}`
+                  : 'Henüz tekne eklenmedi'}
+              </span>
+            )}
+          </div>
+        )}
         {error && (
           <div role="alert" className="error">
             {error}

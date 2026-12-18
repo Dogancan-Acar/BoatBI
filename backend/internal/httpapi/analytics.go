@@ -73,15 +73,30 @@ func (s *server) buildForecast(c *gin.Context, boat domain.Boat, date time.Time)
 		return nil, err
 	}
 	in := analytics.ForecastInput{Boat: boat, TargetDate: date, History: trips}
+	targetSeason := dates.Season(date)
+	targetDayType := dates.DayType(date)
+	var sameSeasonFallback, anySeasonFallback int64
 	for i := len(trips) - 1; i >= 0; i-- {
 		t := &trips[i]
 		if t.TripDate.Equal(date) {
 			in.Trip = t
 			break
 		}
-		if t.Status != domain.TripCancelled && t.DayType() == dates.DayType(date) {
-			in.FallbackPriceKurus = t.UnitPriceKurus
-			break
+		if t.Status == domain.TripCancelled || t.DayType() != targetDayType {
+			continue
+		}
+		if anySeasonFallback == 0 {
+			anySeasonFallback = t.UnitPriceKurus
+		}
+		if sameSeasonFallback == 0 && dates.Season(t.TripDate) == targetSeason {
+			sameSeasonFallback = t.UnitPriceKurus
+		}
+	}
+	if in.Trip == nil {
+		if sameSeasonFallback > 0 {
+			in.FallbackPriceKurus = sameSeasonFallback
+		} else {
+			in.FallbackPriceKurus = anySeasonFallback
 		}
 	}
 	result := analytics.BuildForecast(in)

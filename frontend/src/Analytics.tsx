@@ -128,6 +128,11 @@ const decimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
 const compact = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 })
 const pct = (n: Value) => (n == null ? 'Bilinmiyor' : '%' + decimal.format(n))
 const num = (n: Value) => (n == null ? 'Bilinmiyor' : decimal.format(n))
+const shiftDate = (iso: string, days: number) => {
+  const d = new Date(iso + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
 const monthLabel = (month: string) =>
   new Date(month.slice(0, 7) + '-01T12:00:00Z').toLocaleDateString('tr-TR', {
     month: 'short',
@@ -726,6 +731,10 @@ function Scenarios({ data }: { data: Projection }) {
   const current = data.scenarios?.find((s) => s.is_current)
   const insufficient = data.confidence === 'insufficient' || !data.scenarios?.length
   const hasProfit = data.scenarios?.some((s) => s.expected_profit_kurus != null)
+  const clampedAtReserved =
+    !insufficient &&
+    data.reserved_passengers > 0 &&
+    data.scenarios.every((s) => s.expected_passengers === data.reserved_passengers)
   const profitDiff =
     best?.expected_profit_kurus != null && current?.expected_profit_kurus != null
       ? best.expected_profit_kurus - current.expected_profit_kurus
@@ -763,6 +772,14 @@ function Scenarios({ data }: { data: Projection }) {
       </dl>
       {data.band_widened && (
         <p className="an-caution">Yeterli örnek bulmak için karşılaştırma aralığı genişletildi.</p>
+      )}
+      {clampedAtReserved && (
+        <p className="an-info" role="status">
+          Bu tur şimdiden {num(data.reserved_passengers)} / {num(data.capacity)} rezervasyona ulaştığı
+          için benzer geçmiş günlerin beklenen talebini karşılıyor; bu nedenle tüm senaryolar mevcut
+          rezervasyon tabanında sabitlendi. Farklı fiyatların etkisini incelemek için yukarıdan daha
+          ileri bir tarih veya yaz sezonu günü seçebilirsiniz.
+        </p>
       )}
       {insufficient ? (
         <p>Benzer tur sayısı tahmin için yetersiz. Farklı bir tarih veya tekne seçin.</p>
@@ -955,6 +972,16 @@ export function Forecast({ boats, boatId, setBoatId }: Filters) {
   const date = search.get('date') ?? minDate
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= minDate
   const params = { boat_id: id, date }
+  const nextSummerYear =
+    minDate.slice(5) >= '08-01' ? Number(minDate.slice(0, 4)) + 1 : Number(minDate.slice(0, 4))
+  const julyMid = `${nextSummerYear}-07-14`
+  const julyEnd = `${nextSummerYear}-07-17`
+  const datePresets = [
+    { label: 'Bugün', value: minDate },
+    { label: '+10 gün', value: shiftDate(minDate, 10) },
+    { label: `Yaz hafta içi (${nextSummerYear})`, value: julyMid },
+    { label: `Yaz hafta sonu (${nextSummerYear})`, value: julyEnd },
+  ].filter((p) => p.value >= minDate)
   const { data, error, loading, reload } = useData<Projection>(
     id && valid ? '/admin/analytics/forecast' + query(params) : null,
   )
@@ -987,6 +1014,18 @@ export function Forecast({ boats, boatId, setBoatId }: Filters) {
                 onChange={(e) => setSearch({ ...params, date: e.target.value }, { replace: true })}
               />
             </label>
+            <div className="an-presets" role="group" aria-label="Hızlı tarih seçimi">
+              {datePresets.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  aria-pressed={date === p.value}
+                  onClick={() => setSearch({ ...params, date: p.value }, { replace: true })}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
           </div>
           {!valid ? (
             <p role="alert" className="error">

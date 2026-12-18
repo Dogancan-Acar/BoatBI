@@ -266,9 +266,16 @@ func (b business) loadUpcomingTrip(ctx context.Context, tx pgx.Tx, boatID uuid.U
 		return err
 	}
 
-	// Yakın günler daha dolu; bugünün turu panelde "x / 24 kişi" örneğini gösterir.
+	// Yakın günler daha dolu; doluluk oranı sezona göre ölçeklenir.
 	ahead := int(d.Sub(today) / (24 * time.Hour))
-	share := 58 - 4*ahead + r.IntN(13)
+	baseShare := 58
+	switch dates.Season(d) {
+	case dates.SeasonLow:
+		baseShare = 34
+	case dates.SeasonMid:
+		baseShare = 46
+	}
+	share := baseShare - 3*ahead + r.IntN(9)
 	if dates.DayType(d) == dates.Weekend {
 		share += 12
 	}

@@ -251,8 +251,34 @@ textarea {
   display: none;
 }
 .workspace {
-  padding: 32px 0;
+  padding: 24px 0 32px;
   min-height: calc(100dvh - 140px);
+}
+.operator-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 10px 16px;
+  margin-bottom: 20px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.operator-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.operator-id svg {
+  color: var(--blue);
+  flex: none;
+}
+.operator-fleet {
+  font-size: 13px;
 }
 .operator {
   color: var(--muted);
@@ -327,30 +353,58 @@ tbody tr:last-child td {
   overflow: hidden;
   box-shadow: 0 12px 48px #12375212;
 }
-.welcome figure {
-  background: var(--ink);
-  color: white;
-  display: grid;
-  grid-template-rows: 1fr auto;
+.welcome-intro {
+  background: linear-gradient(160deg, #0d2742 0%, #143a5e 100%);
+  color: #f4f8fb;
+  padding: 44px clamp(26px, 4vw, 44px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
   min-width: 0;
 }
-.welcome figure img {
-  object-fit: cover;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-.welcome figcaption {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 26px;
+.welcome-eyebrow {
+  display: inline-block;
+  font-size: 13px;
   font-weight: 500;
+  color: #9ed0eb;
+  margin-bottom: 12px;
 }
-.welcome figcaption span {
-  color: #c4dae9;
+.welcome-intro h2 {
+  font-size: clamp(22px, 2.3vw, 27px);
+  line-height: 1.25;
+  color: #fff;
+  margin-bottom: 12px;
+}
+.welcome-intro p {
+  color: #c8dcea;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.welcome-points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
   font-size: 14px;
-  font-weight: 400;
+  color: #e2eff8;
+}
+.welcome-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.welcome-points svg {
+  color: #5bc0de;
+  flex: none;
+  margin-top: 2px;
+}
+.welcome-foot {
+  font-size: 13px;
+  color: #8eb3cc;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 .welcome form {
   padding: 48px clamp(26px, 5vw, 58px);
@@ -476,7 +530,7 @@ tbody tr:last-child td {
     flex-direction: column;
     max-width: 440px;
   }
-  .welcome figure {
+  .welcome-intro {
     display: none;
   }
   .welcome form {

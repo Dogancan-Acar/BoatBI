@@ -165,7 +165,7 @@ func BuildForecast(in ForecastInput) Forecast {
 		Scenarios:        []Scenario{},
 		MatchingCriteria: []string{},
 		Assumptions:      []string{},
-		Limitations:      []string{"Korelasyon nedensellik değildir.", "Hava durumu tahmini hesaba katılmadı."},
+		Limitations:      []string{"Korelasyon nedensellik değildir; öneriler karar desteğidir.", "Hava durumu tahmini hesaba katılmadı."},
 	}
 
 	var currentPrice int64
@@ -295,24 +295,60 @@ func BuildForecast(in ForecastInput) Forecast {
 		minRel, maxRel = math.Min(minRel, x), math.Max(maxRel, x)
 	}
 
+	// Senaryo fiyatlarını, matched içindeki en güncel yılın medyan fiyatına oranla ki
+	// hâlihazırda kampanyalı/indirimli bir tur fiyatı medyan (1.0) sanılmasın.
+	latestYear := 0
+	var latestPrices []float64
+	for _, s := range matched {
+		y := s.trip.TripDate.Year()
+		if y > latestYear {
+			latestYear = y
+			latestPrices = nil
+		}
+		if y == latestYear {
+			latestPrices = append(latestPrices, float64(s.trip.UnitPriceKurus))
+		}
+	}
+	refPrice := median(latestPrices)
+	if refPrice <= 0 {
+		refPrice = float64(currentPrice)
+	}
+
 	capF := float64(f.Capacity)
-	toPax := func(occ float64) int {
+	rawPax := func(occ float64) int {
 		occ = math.Max(0, math.Min(1, occ))
 		n := int(math.Round(occ * capF))
-		if n < f.ReservedPassengers {
-			n = f.ReservedPassengers
-		}
 		if n > f.Capacity {
 			n = f.Capacity
 		}
 		return n
 	}
+	toPax := func(occ float64) int {
+		n := rawPax(occ)
+		if n < f.ReservedPassengers {
+			n = f.ReservedPassengers
+		}
+		return n
+	}
 
 	bestIdx := -1
+	allClamped := f.ReservedPassengers > 0
+	rawMin, rawMax := f.Capacity, 0
 	for _, step := range scenarioSteps {
-		ratio := 1 + float64(step)/100
-		price := int64(math.Round(float64(currentPrice)*ratio/100)) * 100 // 1 TL'ye yuvarla
+		stepFactor := 1 + float64(step)/100
+		price := int64(math.Round(float64(currentPrice)*stepFactor/100)) * 100 // 1 TL'ye yuvarla
+		ratio := float64(price) / refPrice
 		occ := a + b*ratio
+		raw := rawPax(occ)
+		if raw < rawMin {
+			rawMin = raw
+		}
+		if raw > rawMax {
+			rawMax = raw
+		}
+		if raw > f.ReservedPassengers {
+			allClamped = false
+		}
 		sc := Scenario{
 			Label:              ScenarioLabel(step),
 			PriceChangePct:     step,
@@ -351,6 +387,11 @@ func BuildForecast(in ForecastInput) Forecast {
 		if bestIdx < 0 || better(sc, f.Scenarios[bestIdx]) {
 			bestIdx = len(f.Scenarios) - 1
 		}
+	}
+	if allClamped {
+		f.Limitations = append(f.Limitations, fmt.Sprintf(
+			"Bu turdaki mevcut rezervasyon (%d kişi), benzer geçmiş günlerin beklenen toplam talebini (%d–%d kişi) şimdiden aşıyor; senaryolar ek yolcu artışı öngörmediği için tüm satırlar mevcut rezervasyonla aynı sonuç veriyor.",
+			f.ReservedPassengers, rawMin, rawMax))
 	}
 	if bestIdx >= 0 {
 		l := f.Scenarios[bestIdx].Label
