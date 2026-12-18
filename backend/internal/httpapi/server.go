@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,12 +20,14 @@ import (
 )
 
 type server struct {
-	db       *store.Store
-	clock    *dates.Clock
-	reports  *ai.Service
-	sessions *auth.Manager
-	logins   *ratelimit.Limiter
-	bookings *ratelimit.Limiter
+	db            *store.Store
+	clock         *dates.Clock
+	reports       *ai.Service
+	sessions      *auth.Manager
+	logins        *ratelimit.Limiter
+	bookings      *ratelimit.Limiter
+	publicBaseURL string
+	proxyNets     []*net.IPNet
 }
 
 func New(cfg config.Config, db *store.Store, clock *dates.Clock) (http.Handler, error) {
@@ -37,22 +39,31 @@ func New(cfg config.Config, db *store.Store, clock *dates.Clock) (http.Handler, 
 		db: db, clock: clock, reports: ai.NewService(db, model, cfg.GeminiModel, cfg.AIDailyLimit),
 		sessions: auth.NewManager(cfg.SessionSecret, cfg.AdminUsername, cfg.AdminPassword, cfg.CookieSecure),
 		logins:   ratelimit.New(8, time.Minute), bookings: ratelimit.New(30, time.Minute),
+		publicBaseURL: cfg.PublicBaseURL,
 	}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, err
 	}
+	// Gin, IP adresi veya CIDR biçimindeki proxy ayarlarını yukarıda doğrular.
+	for _, proxy := range cfg.TrustedProxies {
+		if ip := net.ParseIP(proxy); ip != nil {
+			proxy = ip.String() + "/128"
+			if ip.To4() != nil {
+				proxy = ip.String() + "/32"
+			}
+		}
+		_, network, _ := net.ParseCIDR(proxy)
+		s.proxyNets = append(s.proxyNets, network)
+	}
 	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { writeAppErr(c, apperr.Internal()) }))
 	r.Use(func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 65536)
-		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !slices.Contains(cfg.AllowedOrigins, c.GetHeader("Origin")) {
-			writeAppErr(c, apperr.New(403, "forbidden_origin", "Bu kaynaktan işlem yapılamaz.", nil))
-			return
-		}
 		c.Next()
 	})
+	r.Use(originGuard(cfg, s.proxyNets))
 	r.NoRoute(func(c *gin.Context) { writeAppErr(c, apperr.NotFound("")) })
 	health := func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)

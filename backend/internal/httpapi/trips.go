@@ -16,11 +16,17 @@ import (
 	"tekneturu/backend/internal/store"
 )
 
-func boatData(b domain.Boat) gin.H {
-	return gin.H{
+// boatData, admin tekne nesnesi. booking_url QR kodunda kullanılan mutlak bağlantıdır.
+func boatData(b domain.Boat, baseURL string) gin.H {
+	data := gin.H{
 		"id": b.ID, "name": b.Name, "slug": b.Slug, "capacity": b.Capacity,
-		"is_active": b.IsActive, "booking_path": b.BookingPath(), "created_at": b.CreatedAt.UTC(),
+		"is_active": b.IsActive, "booking_path": b.BookingPath(),
+		"created_at": b.CreatedAt.UTC(),
 	}
+	if baseURL != "" {
+		data["booking_url"] = baseURL + b.BookingPath()
+	}
+	return data
 }
 
 func (s *server) listBoats(c *gin.Context) error {
@@ -28,9 +34,10 @@ func (s *server) listBoats(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
+	base := s.bookingBaseURL(c.Request)
 	out := make([]gin.H, len(boats))
 	for i, b := range boats {
-		out[i] = boatData(b)
+		out[i] = boatData(b, base)
 	}
 	writeData(c, 200, out)
 	return nil
@@ -64,7 +71,7 @@ func (s *server) createBoat(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	writeData(c, 201, boatData(b))
+	writeData(c, 201, boatData(b, s.bookingBaseURL(c.Request)))
 	return nil
 }
 

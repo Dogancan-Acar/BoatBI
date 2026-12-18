@@ -2,11 +2,31 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'react-qr-code'
 import { Download, Printer, Copy, Plus, ExternalLink } from 'lucide-react'
 import { api, Brand, type Boat } from './shared'
+
+// QR içeriği: backend'in mutlak booking_url'i (PUBLIC_BASE_URL ya da isteğin adresi).
+// Eski backend'lerde alan yoksa panelin adresine geri düşülür.
+function bookingUrl(boat: Boat) {
+  return boat.booking_url || window.location.origin + boat.booking_path
+}
+
+function isLocalUrl(url: string) {
+  try {
+    const host = new URL(url).hostname
+    return (
+      ['localhost', '0.0.0.0', '[::1]'].includes(host) ||
+      /^127(?:\.\d+){3}$/.test(host) ||
+      host.endsWith('.localhost')
+    )
+  } catch {
+    return false
+  }
+}
+
 function Pass({ boat }: { boat: Boat }) {
   const card = useRef<HTMLElement>(null)
   const qr = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
-  const url = window.location.origin + boat.booking_path
+  const url = bookingUrl(boat)
   useEffect(() => {
     const el = card.current
     return () => el?.classList.remove('printing')
@@ -56,7 +76,7 @@ function Pass({ boat }: { boat: Boat }) {
           {boat.capacity} kişi · {boat.is_active ? 'Rezervasyona açık' : 'Pasif'}
         </p>
         <p className="print-text">Tur rezervasyonu için kodu okutun</p>
-        <a href={boat.booking_path} target="_blank" rel="noopener">
+        <a href={url} target="_blank" rel="noopener">
           {url} <ExternalLink size={14} />
         </a>
         <div className="row">
@@ -96,6 +116,7 @@ export function Boats({
   reload: () => void
   setBoatId: (id: string) => void
 }) {
+  const localQr = boats.some((boat) => isLocalUrl(bookingUrl(boat)))
   const [show, setShow] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
@@ -154,18 +175,18 @@ export function Boats({
           )}
         </form>
       )}
+      {localQr && (
+        <div className="error qr-warning" role="alert">
+          <strong>Yerel QR kodları telefonda açılmaz.</strong> Telefonu bilgisayarla aynı ağa bağlayın,
+          bilgisayarda <code>scripts/demo-lan.sh</code> çalıştırın ve QR kodunu yeniden yazdırın.
+        </div>
+      )}
       <section className="panel">
         {!boats.length && <p>Rezervasyon bağlantısı oluşturmak için ilk teknenizi ekleyin.</p>}
         {boats.map((b) => (
           <Pass boat={b} key={b.id} />
         ))}
       </section>
-      {['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
-        <p className="muted">
-          Yerel bağlantılar yalnız bu cihazda açılır. Telefonda kullanmak için paneli telefondan
-          erişilebilen adreste açıp QR kodunu indirin.
-        </p>
-      )}
     </div>
   )
 }

@@ -3,6 +3,7 @@
 !/.gitignore
 !/.env.example
 !/compose.yaml
+!/compose.lan.yaml
 !/compose.prod.yaml
 !/backend/
 !/frontend/
