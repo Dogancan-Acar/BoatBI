@@ -129,14 +129,32 @@ func (s *server) login(c *gin.Context) error {
 	if err := bindJSON(c, &in); err != nil {
 		return err
 	}
-	if !s.sessions.CheckCredentials(in.Username, in.Password) {
-		return apperr.New(401, "unauthorized", "Kullanıcı adı veya parola hatalı.", nil)
-	}
-	op, err := s.db.Operator(c.Request.Context(), store.DefaultOperatorID)
+	// Her denemede bir hesap sorgusu ve bir bcrypt karşılaştırması yapılır (hesap yoksa sahte
+	// hash ile); yanıt süresi kullanıcı adının varlığını ele vermez.
+	user, found, err := s.db.AdminUserByUsername(c.Request.Context(), in.Username)
 	if err != nil {
 		return err
 	}
-	token, err := s.sessions.Encode(s.sessions.NewSession(op.ID))
+	hash := ""
+	if found {
+		hash = user.PasswordHash
+	}
+	passwordOK := auth.VerifyPassword(hash, in.Password)
+	var operatorID uuid.UUID
+	switch {
+	case s.sessions.CheckCredentials(in.Username, in.Password):
+		// Ortam değişkenindeki demo admin her zaman varsayılan işletmeye bağlanır.
+		operatorID = store.DefaultOperatorID
+	case found && passwordOK:
+		operatorID = user.OperatorID
+	default:
+		return apperr.New(401, "unauthorized", "Kullanıcı adı veya parola hatalı.", nil)
+	}
+	op, err := s.db.Operator(c.Request.Context(), operatorID)
+	if err != nil {
+		return err
+	}
+	token, err := s.sessions.Encode(s.sessions.NewSession(in.Username, op.ID))
 	if err != nil {
 		return err
 	}
