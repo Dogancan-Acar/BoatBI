@@ -24,6 +24,7 @@ const Dashboard = lazy(() => import('./Analytics').then((m) => ({ default: m.Das
 const Forecast = lazy(() => import('./Analytics').then((m) => ({ default: m.Forecast })))
 const Trips = lazy(() => import('./Operations').then((m) => ({ default: m.Trips })))
 const Reservations = lazy(() => import('./Operations').then((m) => ({ default: m.Reservations })))
+const Import = lazy(() => import('./Import').then((m) => ({ default: m.Import })))
 const Booking = lazy(() => import('./Booking').then((m) => ({ default: m.Booking })))
 const links = [
   ['', 'Genel bakış'],
@@ -31,6 +32,7 @@ const links = [
   ['/trips', 'Turlar'],
   ['/reservations', 'Rezervasyonlar'],
   ['/forecast', 'Tahmin'],
+  ['/import', 'Veri yükle'],
 ]
 type Session = { username: string; operator: { name: string } }
 function Login() {
@@ -188,6 +190,7 @@ function Admin() {
               <Route path="trips" element={<Trips {...props} />} />
               <Route path="reservations" element={<Reservations {...props} />} />
               <Route path="forecast" element={<Forecast {...props} />} />
+              <Route path="import" element={<Import {...props} />} />
               <Route path="*" element={<Navigate replace to="/admin" />} />
             </Routes>
           </Suspense>

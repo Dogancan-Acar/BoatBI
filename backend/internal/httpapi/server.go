@@ -46,7 +46,7 @@ func New(cfg config.Config, db *store.Store, clock *dates.Clock) (http.Handler, 
 	r.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { writeAppErr(c, apperr.Internal()) }))
 	r.Use(func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 65536)
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, bodyLimit(c))
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !slices.Contains(cfg.AllowedOrigins, c.GetHeader("Origin")) {
 			writeAppErr(c, apperr.New(403, "forbidden_origin", "Bu kaynaktan işlem yapılamaz.", nil))
 			return
@@ -91,6 +91,8 @@ func New(cfg config.Config, db *store.Store, clock *dates.Clock) (http.Handler, 
 	admin.POST("/ai/reports", wrap(s.generateReport))
 	admin.GET("/ai/reports/latest", wrap(s.latestReport))
 	admin.GET("/export/trips.csv", wrap(s.exportTrips))
+	admin.POST("/boats/:id/import", wrap(s.importTrips))
+	admin.GET("/import/template.csv", wrap(s.importTemplate))
 	return r, nil
 }
 func (s *server) authorize(c *gin.Context) {
