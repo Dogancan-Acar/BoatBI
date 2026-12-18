@@ -1,0 +1,53 @@
+# Kökte yalnız açıkça izin verilen proje dosyaları izlenir.
+/*
+!/.gitignore
+!/.env.example
+!/compose.yaml
+!/compose.prod.yaml
+!/backend/
+!/frontend/
+!/nginx/
+!/data/
+!/scripts/
+!/terraform/
+!/.github/
+
+# Açıklama / plan / doküman dosyaları git'e girmez.
+*.md
+*.pdf
+
+# Ajan ve araç dosyaları
+.claude/
+.codex/
+.gemini/
+.antigravity/
+.aidock/
+.cursor/
+.tmp/
+tmp/
+.worktrees/
+
+# Ortam ve sırlar
+.env
+.env.*
+!.env.example
+
+# Bağımlılık ve build çıktıları
+node_modules/
+dist/
+coverage/
+*.log
+/backend/bin/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.bak
+
+# İşletim sistemi / editör
+.DS_Store
+.idea/
+.vscode/
