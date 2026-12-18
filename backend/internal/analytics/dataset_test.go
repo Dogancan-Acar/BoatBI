@@ -12,10 +12,22 @@ import (
 	"tekneturu/backend/internal/importer"
 )
 
-// Gömülü sentetik veri setinde sezon etkisi fiyat etkisinden ayrılabilmeli: veri genelinde
+// Gömülü sentetik veri setlerinde sezon etkisi fiyat etkisinden ayrılabilmeli: veri genelinde
 // fiyat ile doluluk birlikte artsa da (yüksek sezon) sezon içinde ilişki negatiftir.
 func TestForecastOnSyntheticDataset(t *testing.T) {
-	f, err := os.Open("../seed/data/bootiq_sentetik_2025_2026.csv")
+	t.Run("Prenses Miraç", func(t *testing.T) {
+		checkDatasetForecast(t, "../seed/data/bootiq_sentetik_2025_2026.csv",
+			domain.Boat{ID: uuid.New(), Name: "Prenses Miraç", Capacity: 24}, [3]int64{105000, 135000, 145000})
+	})
+	t.Run("Deniz Yıldızı", func(t *testing.T) {
+		checkDatasetForecast(t, "../seed/data/kaya_denizcilik_sentetik_2025_2026.csv",
+			domain.Boat{ID: uuid.New(), Name: "Deniz Yıldızı", Capacity: 18}, [3]int64{100000, 130000, 140000})
+	})
+}
+
+// prices: düşük sezon hafta içi, yüksek sezon hafta içi, yüksek sezon hafta sonu (kuruş).
+func checkDatasetForecast(t *testing.T, path string, boat domain.Boat, prices [3]int64) {
+	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +36,6 @@ func TestForecastOnSyntheticDataset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	boat := domain.Boat{ID: uuid.New(), Name: "Prenses Miraç", Capacity: 24}
 	var history []domain.Trip
 	for _, r := range rows {
 		c := r.Costs
@@ -38,9 +49,9 @@ func TestForecastOnSyntheticDataset(t *testing.T) {
 		target time.Time
 		price  int64
 	}{
-		{"düşük sezon hafta içi", dates.Date(2026, time.December, 22), 105000},
-		{"yüksek sezon hafta içi", dates.Date(2027, time.July, 13), 135000},
-		{"yüksek sezon hafta sonu", dates.Date(2027, time.July, 17), 145000},
+		{"düşük sezon hafta içi", dates.Date(2026, time.December, 22), prices[0]},
+		{"yüksek sezon hafta içi", dates.Date(2027, time.July, 13), prices[1]},
+		{"yüksek sezon hafta sonu", dates.Date(2027, time.July, 17), prices[2]},
 	}
 	for _, tc := range cases {
 		fc := BuildForecast(ForecastInput{Boat: boat, TargetDate: tc.target, FallbackPriceKurus: tc.price, History: history})
