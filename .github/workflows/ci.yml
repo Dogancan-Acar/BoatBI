@@ -121,32 +121,15 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: CI .env oluştur (geçici, rastgele değerler)
-        run: |
-          db_password="$(openssl rand -hex 16)"
-          admin_password="$(openssl rand -hex 16)"
-          session_secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$db_password"
-          echo "::add-mask::$admin_password"
-          echo "::add-mask::$session_secret"
-          cp .env.example .env
-          sed -i \
-            -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$db_password|" \
-            -e "s|^DATABASE_URL=.*|DATABASE_URL=postgres://tekneturu:$db_password@db:5432/tekneturu?sslmode=disable|" \
-            -e "s|^ADMIN_USERNAME=.*|ADMIN_USERNAME=admin|" \
-            -e "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$admin_password|" \
-            -e "s|^SESSION_SECRET=.*|SESSION_SECRET=$session_secret|" \
-            -e "s|^GEMINI_API_KEY=.*|GEMINI_API_KEY=|" \
-            .env
-          {
-            echo "ADMIN_USERNAME=admin"
-            echo "ADMIN_PASSWORD=$admin_password"
-          } >> "$GITHUB_ENV"
+        run: scripts/init-local.sh
 
       - name: Stack'i derle ve başlat
         run: docker compose up -d --build --wait
 
-      - name: Seed
-        run: docker compose run --rm seed
+      - name: Seed ve tekrar çalıştırma
+        run: |
+          docker compose run --rm seed
+          docker compose run --rm seed
 
       - name: Smoke test (seed + public booking + KPI)
         run: bash scripts/smoke-test.sh

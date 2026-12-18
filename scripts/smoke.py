@@ -11,12 +11,16 @@ ORIGIN = os.getenv("SMOKE_ORIGIN", "http://localhost:8088")
 admin = build_opener(HTTPCookieProcessor(CookieJar()))
 
 
-def setting(name):
+def setting(name, default=None):
     if name in os.environ:
         return os.environ[name]
-    for line in Path(".env").read_text().splitlines():
-        if line.startswith(name + "="):
-            return line.split("=", 1)[1].strip().strip("'").strip('"')
+    env_file = Path(".env")
+    if env_file.is_file():
+        for line in env_file.read_text().splitlines():
+            if line.startswith(name + "="):
+                return line.split("=", 1)[1].strip().strip("'").strip('"')
+    if default is not None:
+        return default
     raise RuntimeError(name)
 
 
@@ -45,6 +49,65 @@ def call(path, body=None, method=None, status=200, client=admin, headers=None):
     return data["data"] if code < 400 else data["error"]
 
 
+def check_second_operator(first_identity, first_boat):
+    second_password = setting("DEMO2_ADMIN_PASSWORD", "")
+    if not second_password:
+        return
+
+    kaya = build_opener(HTTPCookieProcessor(CookieJar()))
+    second_username = setting("DEMO2_ADMIN_USERNAME", "kaya") or "kaya"
+    identity = call("admin/login", {"username": second_username, "password": second_password},
+                    client=kaya)
+    assert identity["operator"]["name"] == "Kaya Denizcilik"
+    assert call("admin/me", client=kaya) == identity
+    assert identity["operator"]["id"] != first_identity["operator"]["id"]
+
+    second_boats = call("admin/boats", client=kaya)
+    assert [boat["slug"] for boat in second_boats] == ["deniz-yildizi"]
+    second_boat = second_boats[0]
+    assert first_boat["booking_path"] == "/book/prenses-mirac"
+    assert second_boat["booking_path"] == "/book/deniz-yildizi"
+    assert all(boat["id"] != second_boat["id"] for boat in call("admin/boats"))
+
+    guest = build_opener()
+    for owner, boat, visitor, foreign_boat in (
+        (kaya, second_boat, admin, first_boat),
+        (admin, first_boat, kaya, second_boat),
+    ):
+        public = call(f"public/boats/{boat['slug']}", client=guest)
+        assert public["id"] == boat["id"]
+        assert call(f"admin/analytics/overview?boat_id={boat['id']}",
+                    client=owner)["completed"]["trip_count"] > 0
+        call(f"admin/analytics/overview?boat_id={foreign_boat['id']}", client=owner, status=404)
+        for resource in ("trips", "reservations", "campaigns"):
+            assert call(f"admin/{resource}?boat_id={boat['id']}", client=visitor) == []
+
+    second_trips = call("public/boats/deniz-yildizi/trips", client=guest)
+    second_trip = next(trip for trip in second_trips if trip["remaining"] > 0)
+    first_campaigns = call("admin/campaigns?boat_id=" + first_boat["id"])
+    second_campaigns = call("admin/campaigns?boat_id=" + second_boat["id"], client=kaya)
+    assert len(second_campaigns) < len(first_campaigns)
+    assert all(trip["campaign"] is None for trip in second_trips)
+
+    receipt = call("public/reservations", {
+        "trip_id": second_trip["trip_id"],
+        "passenger_count": 1,
+        "quoted_unit_price_kurus": second_trip["unit_price_kurus"],
+    }, status=201, client=guest)
+    reservation = f"admin/reservations/{receipt['reservation_id']}"
+    cancellation = {"status": "cancelled"}
+    try:
+        assert receipt["boat_name"] == second_boat["name"]
+        records = f"admin/reservations?trip_id={second_trip['trip_id']}"
+        assert any(record["reference"] == receipt["reference"]
+                   for record in call(records, client=kaya))
+        assert call(records) == []
+        call(reservation, cancellation, "PATCH", status=404)
+    finally:
+        call(reservation, cancellation, "PATCH", client=kaya)
+    print("Second operator, QR routes, panel and reservation isolation OK")
+
+
 def run():
     # Healthchecks (root + /api/v1)
     for path in ("/healthz", "/api/v1/healthz"):
@@ -58,12 +121,13 @@ def run():
 
     # Auth guard & login
     call("admin/me", status=401)
-    call("admin/login", {"username": setting("ADMIN_USERNAME"),
-                         "password": setting("ADMIN_PASSWORD")})
+    first_identity = call("admin/login", {"username": setting("ADMIN_USERNAME"),
+                                          "password": setting("ADMIN_PASSWORD")})
     boats = call("admin/boats")
     # Her teknenin kalıcı ve benzersiz rezervasyon (QR) yolu olmalı.
     assert boats and len({b["booking_path"] for b in boats}) == len(boats)
     boat = next(b for b in boats if b["slug"] == "prenses-mirac")
+    check_second_operator(first_identity, boat)
     trips = call("public/boats/prenses-mirac/trips")
     trip = next(t for t in trips if t["remaining"] > 0)
 

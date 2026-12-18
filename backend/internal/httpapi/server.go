@@ -145,7 +145,7 @@ func (s *server) login(c *gin.Context) error {
 	case s.sessions.CheckCredentials(in.Username, in.Password):
 		// Ortam değişkenindeki demo admin her zaman varsayılan işletmeye bağlanır.
 		operatorID = store.DefaultOperatorID
-	case found && passwordOK:
+	case found && passwordOK && !s.sessions.IsConfiguredUsername(in.Username):
 		operatorID = user.OperatorID
 	default:
 		return apperr.New(401, "unauthorized", "Kullanıcı adı veya parola hatalı.", nil)
