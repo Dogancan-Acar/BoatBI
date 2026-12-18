@@ -1,0 +1,210 @@
+# Production Compose (bağımsız dosya; compose.yaml ile birleştirilmez).
+#
+# EC2 üzerinde scripts/deploy.sh tarafından şu biçimde çalıştırılır:
+#   docker compose -p tekneturu -f compose.prod.yaml \
+#     --env-file /opt/tekneturu/shared/app.env --env-file release.env <komut>
+#
+# app.env : SSM Parameter Store'dan üretilir (0600, secret'lar). Git'e girmez.
+# release.env: BACKEND_IMAGE / FRONTEND_IMAGE digest-pinli ECR referansları.
+#
+# - Yalnız frontend (Nginx) 80/443 publish eder; backend ve db portları kapalı.
+# - db yalnız internal ağdadır (internete çıkışı yoktur).
+# - migrate ve seed profilli one-shot job'lardır; `up` ile kendiliğinden çalışmaz.
+#   Seed production'da yalnız açık komutla: deploy.sh seed
+# - Kalıcı veri EBS veri diskinde (${DATA_DIR}); `down -v` KULLANMAYIN.
+
+name: tekneturu
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend-env: &backend-env
+  APP_ENV: production
+  API_ADDR: ":8080"
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL gerekli}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Istanbul}
+  DEMO_TODAY: ${DEMO_TODAY:-}
+  ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD gerekli}
+  SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET gerekli}
+  COOKIE_SECURE: "true"
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?ALLOWED_ORIGINS gerekli}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+  GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-20}
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tekneturu}
+      POSTGRES_USER: ${POSTGRES_USER:-tekneturu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - db
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *logging
+    <<: *hardening
+
+  migrate:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE gerekli}
+    command: ["migrate"]
+    profiles: ["ops"]
+    restart: "no"
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging: *logging
+    <<: *hardening
+
+  seed:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE gerekli}
+    command: ["seed"]
+    profiles: ["seed"]
+    restart: "no"
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging: *logging
+    <<: *hardening
+
+  backend:
+    image: ${BACKEND_IMAGE:?BACKEND_IMAGE gerekli}
+    command: ["serve"]
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db
+      - app
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging: *logging
+    <<: *hardening
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE gerekli}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # nginx resmi imajı /etc/nginx/templates/*.template dosyalarında yalnız
+      # filtreye uyan env değişkenlerini değiştirir ($host vb. Nginx değişkenleri korunur).
+      TT_DOMAIN: ${DOMAIN:?DOMAIN gerekli}
+      NGINX_ENVSUBST_FILTER: "^TT_"
+    volumes:
+      - ./nginx/prod.conf:/etc/nginx/templates/default.conf.template:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme-webroot:/var/www/certbot:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging: *logging
+    <<: *hardening
+
+  # Sertifika işlemleri (deploy.sh tarafından `run --rm` ile kullanılır).
+  certbot:
+    image: certbot/certbot:v4.0.0
+    profiles: ["tools"]
+    restart: "no"
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme-webroot:/var/www/certbot
+    networks:
+      - app
+    logging: *logging
+
+volumes:
+  # EBS veri diskine bind edilen named volume'lar: instance yenilense de veri kalır.
+  pgdata:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_DIR:-/srv/tekneturu}/postgres
+  letsencrypt:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_DIR:-/srv/tekneturu}/letsencrypt
+  acme-webroot:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${DATA_DIR:-/srv/tekneturu}/acme-webroot
+
+networks:
+  db:
+    internal: true
+  app: {}

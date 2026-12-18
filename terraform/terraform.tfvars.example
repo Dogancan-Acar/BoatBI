@@ -1,0 +1,44 @@
+# terraform.tfvars olarak kopyalayın. Gerçek tfvars git'e girmez (.gitignore).
+# Secret YAZMAYIN: uygulama secret'ları SSM Parameter Store'a elle girilir.
+
+aws_region   = "eu-central-1"
+project_name = "tekneturu"
+environment  = "prod"
+
+# GitHub repo'su (owner/repo). Deploy rolünü yalnız bu repo'nun main branch'i assume eder.
+github_repository    = "OWNER/REPO"
+github_deploy_branch = "main"
+# Hesapta GitHub OIDC provider zaten varsa false yapın.
+create_github_oidc_provider = true
+
+# Domain mevcut DNS sağlayıcısında (ör. Cloudflare) A kaydı ile EC2 IP'sine yönlendirilir.
+# Cloudflare kullanılıyorsa ilk sertifika alınana kadar kaydı "DNS only" (gri bulut) tutun.
+domain_name       = "tekne.example.com"
+letsencrypt_email = "ops@example.com"
+
+# EC2 (fiyat ve AZ erişilebilirliğini doğrulayın)
+instance_type         = "t3.small"
+instance_architecture = "x86_64" # t4g.* için "arm64"
+cpu_credits           = "standard"
+root_volume_size_gb   = 20
+data_volume_size_gb   = 20
+
+# Sabit IP: DNS kaydının stop/start sonrası bozulmaması için önerilir.
+# Public IPv4 (EIP dahil) saatlik ücretlidir; maliyeti onaylayıp true yapın.
+create_eip = false
+
+# Mevcut VPC kullanmak için ikisini birlikte verin; boşsa yeni VPC oluşturulur.
+existing_vpc_id    = ""
+existing_subnet_id = ""
+
+# SSH varsayılan kapalı (yönetim SSM Session Manager ile). Zorunluysa yalnız onaylı IP:
+# ssh_allowed_cidrs = ["203.0.113.10/32"]
+# ssh_key_name      = "my-key"
+ssh_allowed_cidrs = []
+
+# Yedek ve maliyet
+enable_data_volume_snapshots      = true
+data_volume_snapshot_retain_count = 7
+ecr_keep_image_count              = 20
+budget_monthly_limit_usd          = 20
+budget_alert_emails               = ["ops@example.com"]
