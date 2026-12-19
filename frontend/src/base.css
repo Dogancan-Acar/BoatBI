@@ -605,6 +605,7 @@ body:has(.booking)::before {
   body::before {
     display: none;
   }
+  :root:has(.printing),
   body:has(.printing) {
     background: white;
     color: #0b1f33;
@@ -629,6 +630,9 @@ body:has(.booking)::before {
     display: block;
     padding: 0;
     border: 0;
+    box-shadow: none;
+    outline: 0;
+    background: none;
     break-inside: avoid;
   }
   .printing .poster {
