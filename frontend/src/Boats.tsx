@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'react-qr-code'
 import { Download, Printer, Copy, Plus, ExternalLink } from 'lucide-react'
-import { api, Brand, type Boat } from './shared'
+import { api, type Boat } from './shared'
 
 // QR içeriği: backend'in mutlak booking_url'i (PUBLIC_BASE_URL ya da isteğin adresi).
 // Eski backend'lerde alan yoksa panelin adresine geri düşülür.
@@ -26,7 +26,7 @@ function isPrintableUrl(url: string) {
   }
 }
 
-function Pass({ boat, operatorName }: { boat: Boat; operatorName?: string }) {
+function Pass({ boat }: { boat: Boat }) {
   const card = useRef<HTMLElement>(null)
   const qr = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
@@ -70,18 +70,11 @@ function Pass({ boat, operatorName }: { boat: Boat; operatorName?: string }) {
     <article className="pass" ref={card}>
       {/* Yalnız yazdırırken görünen A4 afiş: tekne başına tek sayfa. */}
       <div className="poster">
-        <Brand variant="guest" />
-        <h2>{boat.name}</h2>
-        {operatorName && <p className="poster-operator">{operatorName}</p>}
+        <img className="poster-logo" src="/poster-logo.png" alt="Boat BI" width={885} height={1100} />
         <div className="poster-qr">
-          {/* Ortadaki amblem modüllerin bir kısmını örter; H düzeltme seviyesi bunu tolere eder. */}
-          <QRCode value={url} size={512} level="H" />
-          <img className="poster-qr-logo" src="/qr-emblem.png" alt="" width={600} height={600} />
+          <QRCode value={url} size={512} level="Q" />
         </div>
-        <p className="poster-cta">
-          Telefonunuzun kamerasıyla okutun · Tur tarihini seçin · Rezervasyonunuzu oluşturun
-        </p>
-        <p className="poster-url">{url}</p>
+        <p className="poster-name">{boat.name}</p>
       </div>
       <div className="qr" ref={qr}>
         <QRCode value={url} size={128} level="M" title={boat.name + ' rezervasyon kodu'} />
@@ -126,12 +119,10 @@ export function Boats({
   boats,
   reload,
   setBoatId,
-  operatorName,
 }: {
   boats: Boat[]
   reload: () => void
   setBoatId: (id: string) => void
-  operatorName?: string
 }) {
   const draftQr = boats.find((boat) => !isPrintableUrl(bookingUrl(boat)))
   const [show, setShow] = useState(false),
@@ -203,7 +194,7 @@ export function Boats({
       <section className="panel">
         {!boats.length && <p>Rezervasyon bağlantısı oluşturmak için ilk teknenizi ekleyin.</p>}
         {boats.map((b) => (
-          <Pass boat={b} operatorName={operatorName} key={b.id} />
+          <Pass boat={b} key={b.id} />
         ))}
       </section>
     </div>

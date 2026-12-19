@@ -18,6 +18,9 @@ import '@fontsource/ibm-plex-sans/latin-ext-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import '@fontsource/ibm-plex-sans/latin-ext-600.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
+// A4 QR afişindeki tekne adı (logonun yazı stiline yakın slab serif).
+import '@fontsource/roboto-slab/latin-700.css'
+import '@fontsource/roboto-slab/latin-ext-700.css'
 import './base.css'
 import { Boats } from './Boats'
 const Dashboard = lazy(() => import('./Analytics').then((m) => ({ default: m.Dashboard })))
@@ -205,10 +208,7 @@ function Admin() {
           <Suspense fallback={loading}>
             <Routes>
               <Route index element={<Dashboard {...props} />} />
-              <Route
-                path="boats"
-                element={<Boats {...props} operatorName={me.data.operator.name} reload={fleet.reload} />}
-              />
+              <Route path="boats" element={<Boats {...props} reload={fleet.reload} />} />
               <Route path="trips" element={<Trips {...props} />} />
               <Route path="reservations" element={<Reservations {...props} />} />
               <Route path="forecast" element={<Forecast {...props} />} />

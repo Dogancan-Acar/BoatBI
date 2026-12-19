@@ -645,50 +645,29 @@ body:has(.booking)::before {
     text-align: center;
     overflow: hidden;
   }
-  .poster .brand img {
-    height: 34mm;
+  .poster-logo {
+    height: 96mm;
     width: auto;
   }
-  .poster h2 {
-    margin: 0;
-    font-size: 30pt;
-    line-height: 1.1;
-  }
-  .poster-operator {
-    margin: -3mm 0 0;
-    font-size: 14pt;
-    color: #4a5b6c;
-  }
   .poster-qr {
-    position: relative;
     /* Sessiz bölge: QR çevresinde en az 4 modül beyaz alan. */
-    padding: 8mm;
+    padding: 6mm;
     background: white;
     line-height: 0;
   }
   .poster-qr svg {
-    width: 130mm;
-    height: 130mm;
+    width: 118mm;
+    height: 118mm;
   }
-  .poster-qr-logo {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 34mm;
-    height: 34mm;
-    transform: translate(-50%, -50%);
-  }
-  .poster-cta {
+  /* Tekne adı: logodaki yazının mürekkep rengi ve slab serif stili. */
+  .poster-name {
     margin: 0;
-    font-size: 14pt;
-    font-weight: 600;
-  }
-  .poster-url {
-    margin: 0;
-    font:
-      12pt/1.3 ui-monospace,
-      Menlo,
-      monospace;
-    overflow-wrap: anywhere;
+    font-family: 'Roboto Slab', Georgia, serif;
+    font-weight: 700;
+    font-size: 30pt;
+    line-height: 1.1;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #181a1e;
   }
 }
