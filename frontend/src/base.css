@@ -457,8 +457,8 @@ tbody tr:last-child td {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.print-text,
-.print-brand {
+/* A4 QR afişi yalnız yazdırırken görünür (@media print). */
+.poster {
   display: none;
 }
 /* Martı amblemi: girişte ortada, buzlu cam kartın arkasından mavi yansır; panelde sağ altta soluk filigrandır.
@@ -597,58 +597,85 @@ body:has(.booking)::before {
     margin-right: 0;
   }
 }
+@page {
+  size: A4;
+  margin: 14mm;
+}
 @media print {
   body::before {
     display: none;
   }
   body:has(.printing) {
     background: white;
+    color: #0b1f33;
   }
-  body:has(.printing)
-    :is(
-      .top,
-      .page-head,
-      .operator,
-      .filters,
-      .pass:not(.printing),
-      .pass .row,
-      .pass small,
-      .qr-warning,
-      .stack > p
-    ) {
-    display: none;
+  /* Tek tekne afişi: sayfada başka hiçbir şey kalmaz. */
+  body:has(.printing) :is(.top, .operator, .workspace > :not(.stack), .stack > :not(.panel)),
+  body:has(.printing) .panel > :not(.printing),
+  .printing > :not(.poster) {
+    display: none !important;
+  }
+  body:has(.printing) :is(.workspace, .stack, .panel) {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: none;
+    backdrop-filter: none;
   }
   .printing {
+    display: block;
+    padding: 0;
+    border: 0;
+    break-inside: avoid;
+  }
+  .printing .poster {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    gap: 5mm;
+    height: 262mm;
     text-align: center;
-    border: none;
+    overflow: hidden;
   }
-  .printing .print-text {
-    display: block;
+  .poster .brand img {
+    height: 34mm;
+    width: auto;
   }
-  .printing .print-brand {
-    display: block;
-    margin-bottom: 14px;
+  .poster h2 {
+    margin: 0;
+    font-size: 30pt;
+    line-height: 1.1;
   }
-  .printing .print-brand img {
-    height: 48px;
+  .poster-operator {
+    margin: -3mm 0 0;
+    font-size: 14pt;
+    color: #4a5b6c;
   }
-  .printing svg:not(.qr svg) {
-    display: none;
-  }
-  .printing .qr {
-    padding: 12mm;
+  .poster-qr {
+    /* Sessiz bölge: QR çevresinde en az 4 modül beyaz alan. */
+    padding: 8mm;
     background: white;
+    line-height: 0;
   }
-  .printing .qr svg {
-    width: 60mm;
-    height: 60mm;
+  .poster-qr svg {
+    width: 130mm;
+    height: 130mm;
   }
-  body:has(.printing) .panel {
-    box-shadow: none;
-    border: 0;
-    padding: 0;
+  .poster-cta {
+    margin: 0;
+    font-size: 14pt;
+    font-weight: 600;
+  }
+  .poster-url {
+    margin: 0;
+    font:
+      12pt/1.3 ui-monospace,
+      Menlo,
+      monospace;
+    overflow-wrap: anywhere;
   }
 }
