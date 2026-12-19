@@ -18,9 +18,10 @@ run "local_defaults" {
   # Yerel terraform.tfvars (gerçek IP) test sonucunu etkilemesin.
   variables {
     ssh_allowed_cidrs = []
+    ssh_public_access = false
   }
   assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.ssh) == 0 && aws_vpc_security_group_ingress_rule.http.to_port == 80 && aws_vpc_security_group_ingress_rule.https.to_port == 443
+    condition     = length(aws_vpc_security_group_ingress_rule.ssh) == 0 && length(aws_vpc_security_group_ingress_rule.ssh_public) == 0 && aws_vpc_security_group_ingress_rule.http.to_port == 80 && aws_vpc_security_group_ingress_rule.https.to_port == 443
     error_message = "Varsayılan ağ kurallarını kontrol edin (SSH varsayılan kapalı)."
   }
   assert {
@@ -36,10 +37,11 @@ run "local_defaults" {
 run "ssh_only_from_allowed_ip" {
   command = plan
   variables {
+    ssh_public_access = false
     ssh_allowed_cidrs = ["203.0.113.10/32"]
   }
   assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.ssh) == 1 && aws_vpc_security_group_ingress_rule.ssh["203.0.113.10/32"].cidr_ipv4 == "203.0.113.10/32"
+    condition     = length(aws_vpc_security_group_ingress_rule.ssh_public) == 0 && length(aws_vpc_security_group_ingress_rule.ssh) == 1 && aws_vpc_security_group_ingress_rule.ssh["203.0.113.10/32"].cidr_ipv4 == "203.0.113.10/32"
     error_message = "SSH yalnız izin verilen IP'den açılmalı."
   }
 }
@@ -50,4 +52,15 @@ run "reject_open_ssh" {
     ssh_allowed_cidrs = ["0.0.0.0/0"]
   }
   expect_failures = [var.ssh_allowed_cidrs]
+}
+
+run "ssh_public_for_ci" {
+  command = plan
+  variables {
+    ssh_public_access = true
+  }
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.ssh_public) == 1 && aws_vpc_security_group_ingress_rule.ssh_public[0].cidr_ipv4 == "0.0.0.0/0"
+    error_message = "ssh_public_access=true iken 22 herkese açılmalı."
+  }
 }

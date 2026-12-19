@@ -149,6 +149,19 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
   cidr_ipv4         = each.value
 }
 
+# GitHub Actions runner'ları sabit IP kullanmaz; CD için 22 herkese açılabilir.
+# Güvenlik sshd tarafında: yalnız anahtar, yalnız ec2-user, en fazla 3 deneme.
+resource "aws_vpc_security_group_ingress_rule" "ssh_public" {
+  count = var.ssh_public_access ? 1 : 0
+
+  security_group_id = aws_security_group.app.id
+  description       = "SSH (herkese acik, yalniz anahtarla giris - GitHub Actions CD)"
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id
   description       = "Lets Encrypt, Gemini API, Docker Hub ve paket depolari"

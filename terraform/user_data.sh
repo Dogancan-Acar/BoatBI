@@ -48,6 +48,20 @@ install -m 0755 "$TMP_DIR/docker-compose" /usr/local/lib/docker/cli-plugins/dock
 rm -rf "$TMP_DIR"
 docker compose version
 
+# --- SSH sıkılaştırma: yalnız anahtarla ve yalnız ec2-user ile giriş -------------------
+cat > /etc/ssh/sshd_config.d/10-boatbi.conf <<'SSHD'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PermitEmptyPasswords no
+MaxAuthTries 3
+LoginGraceTime 30
+X11Forwarding no
+AllowUsers ec2-user
+SSHD
+chmod 600 /etc/ssh/sshd_config.d/10-boatbi.conf
+sshd -t && systemctl reload sshd
+
 # --- Swap (küçük instance'larda build/peak bellek için) ---------------------------
 if ! swapon --show | grep -q '/swapfile'; then
   if [ ! -f /swapfile ]; then

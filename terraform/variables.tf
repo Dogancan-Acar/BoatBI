@@ -81,6 +81,12 @@ variable "ssh_allowed_cidrs" {
   }
 }
 
+variable "ssh_public_access" {
+  description = "SSH'ı (22) tüm internete aç. GitHub Actions CD'si değişken IP'lerden bağlandığı için gerekir; giriş yalnız anahtarla (sshd'de parola, root ve diğer kullanıcılar kapalı)."
+  type        = bool
+  default     = false
+}
+
 variable "ssh_public_key_path" {
   description = "EC2 key pair için yerel SSH açık anahtar dosyası (özel anahtar AWS'ye gönderilmez)."
   type        = string
