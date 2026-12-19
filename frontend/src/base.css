@@ -347,14 +347,17 @@ tbody tr:last-child td {
 .welcome {
   display: grid;
   grid-template-columns: 1.12fr 1fr;
-  background: white;
+  background: rgba(255, 255, 255, 0.74);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   width: min(960px, 100%);
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 12px 48px #12375212;
 }
 .welcome-intro {
-  background: #eef4f8;
+  background: rgba(238, 244, 248, 0.55);
   border-right: 1px solid var(--line);
   padding: 48px clamp(26px, 4vw, 48px);
   display: flex;
@@ -458,7 +461,7 @@ tbody tr:last-child td {
 .print-brand {
   display: none;
 }
-/* Martı amblemi: girişte kartın arkasında süzülür, panelde sağ altta soluk filigrandır.
+/* Martı amblemi: girişte ortada, buzlu cam kartın arkasından mavi yansır; panelde sağ altta soluk filigrandır.
    Müşteri (rezervasyon) sayfaları güneşli logoyla kalır. */
 body::before {
   content: '';
@@ -469,32 +472,32 @@ body::before {
   width: min(560px, 58vw);
   aspect-ratio: 780 / 273;
   background: url('/seagull.png') no-repeat center / contain;
-  opacity: 0.045;
+  opacity: 0.07;
   pointer-events: none;
 }
 body:has(.login)::before {
   right: auto;
   bottom: auto;
-  left: max(-120px, calc(50% - 760px));
-  top: clamp(24px, 9vh, 110px);
-  width: min(900px, 92vw);
-  opacity: 0.075;
-  transform: rotate(-6deg);
+  left: 50%;
+  top: 50%;
+  width: min(1320px, 124vw);
+  opacity: 0.2;
+  transform: translate(-50%, -62%);
 }
 body:has(.booking)::before {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   body:has(.login)::before {
-    animation: glide 14s ease-in-out infinite alternate;
+    animation: glide 9s ease-in-out infinite alternate;
   }
 }
 @keyframes glide {
   from {
-    transform: translate(0, 0) rotate(-6deg);
+    transform: translate(-50%, -62%) rotate(-1.5deg);
   }
   to {
-    transform: translate(26px, -14px) rotate(-3deg);
+    transform: translate(-50%, -66%) rotate(1.5deg);
   }
 }
 @media (max-width: 960px) {
