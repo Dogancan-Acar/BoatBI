@@ -458,6 +458,45 @@ tbody tr:last-child td {
 .print-brand {
   display: none;
 }
+/* Martı amblemi: girişte kartın arkasında süzülür, panelde sağ altta soluk filigrandır.
+   Müşteri (rezervasyon) sayfaları güneşli logoyla kalır. */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  right: -70px;
+  bottom: -30px;
+  width: min(560px, 58vw);
+  aspect-ratio: 780 / 273;
+  background: url('/seagull.png') no-repeat center / contain;
+  opacity: 0.045;
+  pointer-events: none;
+}
+body:has(.login)::before {
+  right: auto;
+  bottom: auto;
+  left: max(-120px, calc(50% - 760px));
+  top: clamp(24px, 9vh, 110px);
+  width: min(900px, 92vw);
+  opacity: 0.075;
+  transform: rotate(-6deg);
+}
+body:has(.booking)::before {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.login)::before {
+    animation: glide 14s ease-in-out infinite alternate;
+  }
+}
+@keyframes glide {
+  from {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  to {
+    transform: translate(26px, -14px) rotate(-3deg);
+  }
+}
 @media (max-width: 960px) {
   .bar {
     gap: 4px;
@@ -549,6 +588,9 @@ tbody tr:last-child td {
   }
 }
 @media print {
+  body::before {
+    display: none;
+  }
   body:has(.printing) {
     background: white;
   }
