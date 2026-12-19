@@ -151,7 +151,7 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id
-  description       = "Let's Encrypt, Gemini API, Docker Hub ve paket depolari"
+  description       = "Lets Encrypt, Gemini API, Docker Hub ve paket depolari"
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
