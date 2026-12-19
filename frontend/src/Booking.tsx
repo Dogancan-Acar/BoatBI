@@ -40,7 +40,7 @@ export function Booking() {
   return (
     <main className="booking">
       <header className="booking-header">
-        <Brand />
+        <Brand variant="guest" />
         <span>Demo rezervasyon</span>
       </header>
       <BookingPage key={slug + '/' + visit} slug={slug} restart={() => setVisit((n) => n + 1)} />

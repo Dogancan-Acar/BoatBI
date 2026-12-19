@@ -9,7 +9,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom'
-import { ArrowRight, Building2, Check, Eye, EyeOff, LogOut, Menu, X } from 'lucide-react'
+import { ArrowRight, Building2, Eye, EyeOff, LogOut, Menu, X } from 'lucide-react'
 import { api, ApiError, Brand, useData, type Boat } from './shared'
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-ext-400.css'
@@ -56,33 +56,17 @@ function Login() {
   return (
     <main className="login">
       <div className="welcome">
-        <aside className="welcome-intro">
+        <aside className="welcome-intro" lang="en">
+          <img src="/logo-full.png" alt="Boat BI — Boat Intelligence" width={596} height={600} />
           <div>
-            <span className="welcome-eyebrow">Fethiye · Günlük Tur İşletmeleri</span>
-            <h2>Tekne turu karar destek ve QR rezervasyon platformu</h2>
-            <p>
-              Her işletme kendi teknesini, rezervasyonlarını, giderlerini ve fiyat senaryolarını
-              yalıtılmış panelinde yönetir.
-            </p>
+            <h2>Business intelligence for day-tour boats</h2>
+            <p>Decision support and reservation data management in one panel.</p>
           </div>
-          <ul className="welcome-points">
-            <li>
-              <Check size={17} aria-hidden="true" />
-              <span>Her tekneye kalıcı QR kod ve mobil rezervasyon akışı</span>
-            </li>
-            <li>
-              <Check size={17} aria-hidden="true" />
-              <span>Yaklaşan beklenen doluluk ile tamamlanan gelir ve net kâr ayrımı</span>
-            </li>
-            <li>
-              <Check size={17} aria-hidden="true" />
-              <span>Geçmiş turlara dayalı fiyat senaryoları ve kurallı / AI analiz</span>
-            </li>
-          </ul>
-          <span className="welcome-foot">BootIQ · Boat Intelligence</span>
         </aside>
         <form onSubmit={login} className="stack">
-          <Brand />
+          <span className="login-brand">
+            <Brand />
+          </span>
           <div>
             <h1>İşletme girişi</h1>
             <p className="muted">İşletme hesabınızla giriş yaparak kendi filonuzu yönetin.</p>
@@ -117,7 +101,7 @@ function Login() {
           <button className="primary" disabled={busy}>
             {busy ? 'Giriş yapılıyor…' : 'Giriş yap'} <ArrowRight size={18} />
           </button>
-          <small className="muted">BootIQ · Demo ortamı · Geçmiş tur verileri sentetiktir.</small>
+          <small className="muted">Demo ortamı · Geçmiş tur verileri sentetiktir.</small>
         </form>
       </div>
     </main>
@@ -164,7 +148,7 @@ function Admin() {
     <>
       <header className="top">
         <div className="bar">
-          <NavLink to="/admin" className="brand-link" aria-label="BootIQ ana sayfa">
+          <NavLink to="/admin" className="brand-link" aria-label="Boat BI ana sayfa">
             <Brand />
           </NavLink>
           <nav className={open ? 'visible' : ''} aria-label="Ana menü">
@@ -233,7 +217,7 @@ function Admin() {
       </main>
       {me.data && (
         <footer className="operator">
-          BootIQ · {me.data.operator.name} · {me.data.username}
+          Boat BI · {me.data.operator.name} · {me.data.username}
         </footer>
       )}
     </>

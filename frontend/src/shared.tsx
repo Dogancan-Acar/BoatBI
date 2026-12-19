@@ -132,10 +132,15 @@ export const dateLabel = (iso: string) =>
     month: 'short',
     year: 'numeric',
   })
-export function Brand() {
+// İşletme paneli B amblemli logoyu, müşteriye açık sayfalar (QR rezervasyon, QR afişi) güneşli logoyu kullanır.
+export function Brand({ variant = 'admin' }: { variant?: 'admin' | 'guest' }) {
   return (
     <span className="brand">
-      <img src="/logo.png" alt="BootIQ" width={491} height={220} />
+      {variant === 'guest' ? (
+        <img src="/logo-guest.png" alt="Boat BI" width={626} height={360} />
+      ) : (
+        <img src="/logo.png" alt="Boat BI" width={792} height={240} />
+      )}
     </span>
   )
 }
