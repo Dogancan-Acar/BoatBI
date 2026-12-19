@@ -38,3 +38,23 @@ func TestParsePublicBaseURL(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateServeProductionRequiresHTTPSPublicURL(t *testing.T) {
+	base := Config{DatabaseURL: "postgres://x", AdminUsername: "admin", AdminPassword: "güçlü-parola-123",
+		SessionSecret: "0123456789abcdef0123456789abcdef", Env: "production"}
+	for _, tc := range []struct {
+		url string
+		ok  bool
+	}{{"", false}, {"http://boatbi.space", false}, {"https://boatbi.space", true}} {
+		c := base
+		c.PublicBaseURL = tc.url
+		if err := c.ValidateServe(); (err == nil) != tc.ok {
+			t.Errorf("PUBLIC_BASE_URL=%q: err=%v, geçerli olması beklenen=%v", tc.url, err, tc.ok)
+		}
+	}
+	dev := base
+	dev.Env = "development"
+	if err := dev.ValidateServe(); err != nil {
+		t.Errorf("geliştirme ortamında PUBLIC_BASE_URL zorunlu olmamalı: %v", err)
+	}
+}

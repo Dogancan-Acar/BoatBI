@@ -27,7 +27,7 @@ type Config struct {
 	CookieSecure   bool
 	AllowedOrigins []string
 	TrustedProxies []string
-	// PublicBaseURL, QR/rezervasyon bağlantılarının mutlak kökü (ör. http://192.168.1.20:8088).
+	// PublicBaseURL, QR/rezervasyon bağlantılarının mutlak kökü (canlıda ör. https://boatbi.space).
 	// Boşsa istek başlıklarından türetilir.
 	PublicBaseURL string
 
@@ -110,7 +110,7 @@ func ParsePublicBaseURL(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	const msg = "PUBLIC_BASE_URL yol içermeyen mutlak bir http/https adresi olmalı (ör. http://192.168.1.20:8088)"
+	const msg = "PUBLIC_BASE_URL yol içermeyen mutlak bir http/https adresi olmalı (ör. https://boatbi.space)"
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
 		u.User != nil || (u.EscapedPath() != "" && u.EscapedPath() != "/") ||
@@ -159,6 +159,10 @@ func (c Config) ValidateServe() error {
 		}
 		if strings.Contains(c.SessionSecret, "change-me") {
 			return errors.New("production ortamında SESSION_SECRET varsayılan değer olamaz")
+		}
+		// Basılı QR kodları bu adresi içerir; canlıda kalıcı https alan adı şart.
+		if !strings.HasPrefix(c.PublicBaseURL, "https://") {
+			return errors.New("production ortamında PUBLIC_BASE_URL sitenin https adresi olmalı (ör. https://boatbi.space)")
 		}
 	}
 	return nil
