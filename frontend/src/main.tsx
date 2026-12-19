@@ -205,7 +205,10 @@ function Admin() {
           <Suspense fallback={loading}>
             <Routes>
               <Route index element={<Dashboard {...props} />} />
-              <Route path="boats" element={<Boats {...props} reload={fleet.reload} />} />
+              <Route
+                path="boats"
+                element={<Boats {...props} operatorName={me.data.operator.name} reload={fleet.reload} />}
+              />
               <Route path="trips" element={<Trips {...props} />} />
               <Route path="reservations" element={<Reservations {...props} />} />
               <Route path="forecast" element={<Forecast {...props} />} />

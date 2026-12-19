@@ -9,20 +9,24 @@ function bookingUrl(boat: Boat) {
   return boat.booking_url || window.location.origin + boat.booking_path
 }
 
-function isLocalUrl(url: string) {
+// Basılabilir QR: sitenin canlı https adresi (ör. https://boatbi.space/book/...).
+// localhost, IP adresi veya .local içeren QR başka bir telefonda açılmaz.
+function isPrintableUrl(url: string) {
   try {
-    const host = new URL(url).hostname
+    const { protocol, hostname } = new URL(url)
     return (
-      ['localhost', '0.0.0.0', '[::1]'].includes(host) ||
-      /^127(?:\.\d+){3}$/.test(host) ||
-      host.endsWith('.localhost')
+      protocol === 'https:' &&
+      hostname.includes('.') &&
+      !/^[\d.]+$/.test(hostname) &&
+      !hostname.startsWith('[') &&
+      !/\.(local|localhost)$/.test(hostname)
     )
   } catch {
     return false
   }
 }
 
-function Pass({ boat }: { boat: Boat }) {
+function Pass({ boat, operatorName }: { boat: Boat; operatorName?: string }) {
   const card = useRef<HTMLElement>(null)
   const qr = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
@@ -64,8 +68,18 @@ function Pass({ boat }: { boat: Boat }) {
   }
   return (
     <article className="pass" ref={card}>
-      <div className="print-brand">
+      {/* Yalnız yazdırırken görünen A4 afiş: tekne başına tek sayfa. */}
+      <div className="poster">
         <Brand variant="guest" />
+        <h2>{boat.name}</h2>
+        {operatorName && <p className="poster-operator">{operatorName}</p>}
+        <div className="poster-qr">
+          <QRCode value={url} size={512} level="Q" />
+        </div>
+        <p className="poster-cta">
+          Telefonunuzun kamerasıyla okutun · Tur tarihini seçin · Rezervasyonunuzu oluşturun
+        </p>
+        <p className="poster-url">{url}</p>
       </div>
       <div className="qr" ref={qr}>
         <QRCode value={url} size={128} level="M" title={boat.name + ' rezervasyon kodu'} />
@@ -75,7 +89,6 @@ function Pass({ boat }: { boat: Boat }) {
         <p className="muted">
           {boat.capacity} kişi · {boat.is_active ? 'Rezervasyona açık' : 'Pasif'}
         </p>
-        <p className="print-text">Tur rezervasyonu için kodu okutun</p>
         <a href={url} target="_blank" rel="noopener">
           {url} <ExternalLink size={14} />
         </a>
@@ -111,12 +124,14 @@ export function Boats({
   boats,
   reload,
   setBoatId,
+  operatorName,
 }: {
   boats: Boat[]
   reload: () => void
   setBoatId: (id: string) => void
+  operatorName?: string
 }) {
-  const localQr = boats.some((boat) => isLocalUrl(bookingUrl(boat)))
+  const draftQr = boats.find((boat) => !isPrintableUrl(bookingUrl(boat)))
   const [show, setShow] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
@@ -175,16 +190,18 @@ export function Boats({
           )}
         </form>
       )}
-      {localQr && (
+      {draftQr && (
         <div className="error qr-warning" role="alert">
-          <strong>Yerel QR kodları telefonda açılmaz.</strong> Telefonu bilgisayarla aynı ağa bağlayın,
-          bilgisayarda <code>scripts/demo-lan.sh</code> çalıştırın ve QR kodunu yeniden yazdırın.
+          <strong>Bu QR kodları basılmaya hazır değil.</strong> QR şu an{' '}
+          <code>{new URL(bookingUrl(draftQr)).origin}</code> adresini gösteriyor; telefonlar bu adrese
+          ulaşamaz. Sunucuda <code>PUBLIC_BASE_URL</code> sitenin canlı adresine (ör.{' '}
+          <code>https://boatbi.space</code>) ayarlanınca QR'lar kalıcı canlı adresi gösterir.
         </div>
       )}
       <section className="panel">
         {!boats.length && <p>Rezervasyon bağlantısı oluşturmak için ilk teknenizi ekleyin.</p>}
         {boats.map((b) => (
-          <Pass boat={b} key={b.id} />
+          <Pass boat={b} operatorName={operatorName} key={b.id} />
         ))}
       </section>
     </div>
