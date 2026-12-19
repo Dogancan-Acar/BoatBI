@@ -32,11 +32,39 @@ tmp/
 .env
 .env.*
 !.env.example
+# Anahtar ve sertifikalar (alt klasörler dahil)
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ppk
+.npmrc
+.netrc
+secrets.env
+*credentials*.txt
+
+# Veritabanı yedekleri ve arşivler (migrations/*.sql izlenmeye devam eder)
+*.dump
+*.sql.gz
+*.backup
+backups/
+*.zip
+*.tar.gz
+*.tgz
 
 # Bağımlılık ve build çıktıları
 node_modules/
 dist/
 coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 *.log
 /backend/bin/
 
@@ -46,6 +74,15 @@ coverage/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+*.tfvars.json
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
 .terraform.lock.hcl.bak
 
 # İşletim sistemi / editör
