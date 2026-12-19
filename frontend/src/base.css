@@ -660,6 +660,7 @@ body:has(.booking)::before {
     color: #4a5b6c;
   }
   .poster-qr {
+    position: relative;
     /* Sessiz bölge: QR çevresinde en az 4 modül beyaz alan. */
     padding: 8mm;
     background: white;
@@ -668,6 +669,14 @@ body:has(.booking)::before {
   .poster-qr svg {
     width: 130mm;
     height: 130mm;
+  }
+  .poster-qr-logo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 34mm;
+    height: 34mm;
+    transform: translate(-50%, -50%);
   }
   .poster-cta {
     margin: 0;

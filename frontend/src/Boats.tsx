@@ -74,7 +74,9 @@ function Pass({ boat, operatorName }: { boat: Boat; operatorName?: string }) {
         <h2>{boat.name}</h2>
         {operatorName && <p className="poster-operator">{operatorName}</p>}
         <div className="poster-qr">
-          <QRCode value={url} size={512} level="Q" />
+          {/* Ortadaki amblem modüllerin bir kısmını örter; H düzeltme seviyesi bunu tolere eder. */}
+          <QRCode value={url} size={512} level="H" />
+          <img className="poster-qr-logo" src="/qr-emblem.png" alt="" width={600} height={600} />
         </div>
         <p className="poster-cta">
           Telefonunuzun kamerasıyla okutun · Tur tarihini seçin · Rezervasyonunuzu oluşturun
