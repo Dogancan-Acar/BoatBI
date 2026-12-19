@@ -3,9 +3,9 @@
 # ---------------------------------------------------------------------------
 
 variable "aws_region" {
-  description = "Kaynakların oluşturulacağı AWS bölgesi."
+  description = "Kaynakların oluşturulacağı AWS bölgesi (hesabın organizasyon kuralı yalnız eu-north-1'e izin veriyor)."
   type        = string
-  default     = "eu-central-1"
+  default     = "eu-north-1"
 }
 
 variable "project_name" {
@@ -15,7 +15,7 @@ variable "project_name" {
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,30}$", var.project_name))
-    error_message = "project_name küçük harfle başlamalı; yalnız küçük harf, rakam ve tire içermeli (2-31 karakter)."
+    error_message = "project_name küçük harfle başlamalı; yalnız küçük harf, rakam ve tire içermeli."
   }
 }
 
@@ -26,7 +26,7 @@ variable "environment" {
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,15}$", var.environment))
-    error_message = "environment küçük harf, rakam ve tire içermeli (2-16 karakter)."
+    error_message = "environment yalnız küçük harf, rakam ve tire içermeli."
   }
 }
 
@@ -71,37 +71,42 @@ variable "availability_zone" {
 }
 
 variable "ssh_allowed_cidrs" {
-  description = "SSH (22) izinli CIDR listesi. Varsayılan boş: SSH kapalı, yönetim SSM Session Manager ile."
+  description = "SSH (22) izinli CIDR listesi, ör. [\"203.0.113.10/32\"]. Boşsa SSH kapalıdır."
   type        = list(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for c in var.ssh_allowed_cidrs : can(cidrhost(c, 0)) && c != "0.0.0.0/0"])
+    error_message = "ssh_allowed_cidrs geçerli CIDR olmalı ve 0.0.0.0/0 (herkese açık SSH) olamaz."
+  }
 }
 
-variable "ssh_key_name" {
-  description = "İsteğe bağlı EC2 key pair adı. Yalnız SSH gerçekten gerekiyorsa verin."
+variable "ssh_public_key_path" {
+  description = "EC2 key pair için yerel SSH açık anahtar dosyası (özel anahtar AWS'ye gönderilmez)."
   type        = string
-  default     = ""
+  default     = "~/.ssh/boatbi.pub"
 }
 
 variable "create_eip" {
-  description = "Sabit public IPv4 için Elastic IP oluştur. Public IPv4 saatlik ücretlidir; onaylanmadan açmayın."
+  description = "Sabit public IPv4 için Elastic IP. Alan adı ve basılı QR'lar için gerekli; saatlik ücretlidir."
   type        = bool
-  default     = false
+  default     = true
 }
 
 # ---------------------------------------------------------------------------
-# EC2 / EBS
+# EC2 ve diskler
 # ---------------------------------------------------------------------------
 
 variable "instance_type" {
-  description = "EC2 instance tipi. Bölgede/AZ'de erişilebilirliği ve maliyeti doğrulayın."
+  description = "EC2 instance tipi (ücretsiz plana uygun: t4g.small, t3.small, t4g.micro, t3.micro ...)."
   type        = string
-  default     = "t3.small"
+  default     = "t4g.small"
 }
 
 variable "instance_architecture" {
-  description = "AMI ve imaj mimarisi: x86_64 (t3.*) veya arm64 (t4g.*). CD IMAGE_PLATFORM ile uyumlu olmalı."
+  description = "AMI ve imaj mimarisi: arm64 (t4g.*) veya x86_64 (t3.*). scripts/ship.sh IMAGE_PLATFORM ile uyumlu olmalı."
   type        = string
-  default     = "x86_64"
+  default     = "arm64"
 
   validation {
     condition     = contains(["x86_64", "arm64"], var.instance_architecture)
@@ -110,7 +115,7 @@ variable "instance_architecture" {
 }
 
 variable "ami_id" {
-  description = "Özel AMI ID'si. Boşsa güncel Amazon Linux 2023 AMI'si SSM public parametresinden okunur."
+  description = "Özel AMI ID'si. Boşsa güncel Amazon Linux 2023 AMI'si kullanılır."
   type        = string
   default     = ""
 }
@@ -135,25 +140,13 @@ variable "root_volume_size_gb" {
 variable "data_volume_size_gb" {
   description = "PostgreSQL verisi, sertifikalar ve yedekler için ayrı kalıcı gp3 disk boyutu (GB)."
   type        = number
-  default     = 20
+  default     = 10
 }
 
 variable "enable_termination_protection" {
   description = "EC2 API termination protection."
   type        = bool
   default     = true
-}
-
-variable "enable_data_volume_snapshots" {
-  description = "Veri diski için günlük EBS snapshot (Data Lifecycle Manager). Snapshot depolaması ücretlidir."
-  type        = bool
-  default     = true
-}
-
-variable "data_volume_snapshot_retain_count" {
-  description = "Saklanacak günlük snapshot sayısı."
-  type        = number
-  default     = 7
 }
 
 variable "docker_compose_version" {
@@ -163,67 +156,13 @@ variable "docker_compose_version" {
 }
 
 # ---------------------------------------------------------------------------
-# Uygulama / domain
+# Uygulama
 # ---------------------------------------------------------------------------
 
 variable "domain_name" {
-  description = "Uygulamanın public hostname'i (ör. tekne.example.com). DNS kaydı mevcut sağlayıcıda elle oluşturulur."
+  description = "Uygulamanın public hostname'i (ör. boatbi.space). DNS A kaydı alan adı sağlayıcısında elle girilir."
   type        = string
   default     = ""
-}
-
-variable "letsencrypt_email" {
-  description = "Let's Encrypt hesap/expire bildirim e-postası (isteğe bağlı)."
-  type        = string
-  default     = ""
-}
-
-variable "ssm_parameter_prefix" {
-  description = "Uygulama secret/config parametrelerinin SSM Parameter Store yolu. Boşsa /<project>/<environment>."
-  type        = string
-  default     = ""
-}
-
-# ---------------------------------------------------------------------------
-# ECR
-# ---------------------------------------------------------------------------
-
-variable "ecr_keep_image_count" {
-  description = "Her ECR reposunda rollback için saklanacak en son imaj sayısı."
-  type        = number
-  default     = 20
-}
-
-variable "ecr_untagged_expire_days" {
-  description = "Etiketsiz imajların silinmesine kadar geçecek gün."
-  type        = number
-  default     = 7
-}
-
-# ---------------------------------------------------------------------------
-# GitHub Actions OIDC
-# ---------------------------------------------------------------------------
-
-variable "github_repository" {
-  description = "Deploy etmeye yetkili GitHub repo'su, 'owner/repo' biçiminde."
-  type        = string
-
-  validation {
-    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
-    error_message = "github_repository 'owner/repo' biçiminde olmalı."
-  }
-}
-
-variable "github_deploy_branch" {
-  description = "Deploy rolünü assume edebilecek tek branch."
-  type        = string
-  default     = "main"
-}
-
-variable "create_github_oidc_provider" {
-  description = "Hesapta GitHub OIDC provider yoksa oluştur. Varsa false yapın; mevcut provider kullanılır."
-  type        = bool
-  default     = true
 }
 
 # ---------------------------------------------------------------------------

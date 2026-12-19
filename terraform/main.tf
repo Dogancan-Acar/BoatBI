@@ -7,34 +7,35 @@ locals {
   subnet_id = local.use_existing_vpc ? var.existing_subnet_id : aws_subnet.public[0].id
   subnet_az = local.use_existing_vpc ? data.aws_subnet.existing[0].availability_zone : aws_subnet.public[0].availability_zone
 
-  ami_id = var.ami_id != "" ? var.ami_id : data.aws_ssm_parameter.al2023_ami.value
-
-  ssm_parameter_prefix = var.ssm_parameter_prefix != "" ? trimsuffix(var.ssm_parameter_prefix, "/") : "/${var.project_name}/${var.environment}"
+  ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.al2023.id
 
   app_dir  = "/opt/${var.project_name}"
   data_dir = "/srv/${var.project_name}"
-
-  ecr_repositories = {
-    backend  = "${local.name_prefix}-backend"
-    frontend = "${local.name_prefix}-frontend"
-    # Aynı commit'in compose.prod.yaml, nginx/prod.conf ve deploy/backup
-    # script'lerini taşıyan küçük, değişmez (immutable) release paketi.
-    release = "${local.name_prefix}-release"
-  }
-
-  data_volume_snapshot_tag = "${local.name_prefix}-data"
 }
-
-data "aws_caller_identity" "current" {}
-
-data "aws_partition" "current" {}
 
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-data "aws_ssm_parameter" "al2023_ami" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${var.instance_architecture}"
+# Güncel Amazon Linux 2023 AMI'si (SSM yerine EC2 API'si ile bulunur).
+data "aws_ami" "al2023" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-kernel-*-${var.instance_architecture}"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = [var.instance_architecture]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -105,13 +106,13 @@ data "aws_subnet" "existing" {
 }
 
 # ---------------------------------------------------------------------------
-# Security Group: yalnız 80/443 public. DB (5432) ve backend (8080) yok.
-# SSH yalnız ssh_allowed_cidrs doluysa açılır.
+# Security Group: 80/443 herkese açık; SSH (22) yalnız ssh_allowed_cidrs.
+# DB (5432) ve backend (8080) dışarıya hiç açılmaz.
 # ---------------------------------------------------------------------------
 
 resource "aws_security_group" "app" {
   name        = "${local.name_prefix}-app"
-  description = "Public HTTP/HTTPS for ${local.name_prefix}"
+  description = "Public HTTP/HTTPS and restricted SSH for ${local.name_prefix}"
   vpc_id      = local.vpc_id
 
   tags = {
@@ -141,7 +142,7 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
   for_each = toset(var.ssh_allowed_cidrs)
 
   security_group_id = aws_security_group.app.id
-  description       = "SSH (kisitli, onayli IP)"
+  description       = "SSH (yalniz onayli IP)"
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
@@ -150,9 +151,18 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id
-  description       = "ECR, SSM, Let's Encrypt, Gemini API ve paket depolari"
+  description       = "Let's Encrypt, Gemini API, Docker Hub ve paket depolari"
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
+}
+
+# ---------------------------------------------------------------------------
+# SSH key pair: yalnız açık anahtar AWS'ye gider; özel anahtar yerelde kalır.
+# ---------------------------------------------------------------------------
+
+resource "aws_key_pair" "deploy" {
+  key_name   = "${local.name_prefix}-deploy"
+  public_key = trimspace(file(pathexpand(var.ssh_public_key_path)))
 }
 
 # ---------------------------------------------------------------------------
@@ -166,8 +176,7 @@ resource "aws_ebs_volume" "data" {
   encrypted         = true
 
   tags = {
-    Name        = "${local.name_prefix}-data"
-    DlmSnapshot = local.data_volume_snapshot_tag
+    Name = "${local.name_prefix}-data"
   }
 
   lifecycle {
@@ -185,8 +194,7 @@ resource "aws_instance" "app" {
   instance_type          = var.instance_type
   subnet_id              = local.subnet_id
   vpc_security_group_ids = [aws_security_group.app.id]
-  iam_instance_profile   = aws_iam_instance_profile.ec2.name
-  key_name               = var.ssh_key_name != "" ? var.ssh_key_name : null
+  key_name               = aws_key_pair.deploy.key_name
 
   associate_public_ip_address = true
   disable_api_termination     = var.enable_termination_protection
@@ -196,7 +204,7 @@ resource "aws_instance" "app" {
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
-    http_put_response_hop_limit = 1 # Container'lar IMDS'e (instance rolüne) erişemez.
+    http_put_response_hop_limit = 1 # Container'lar IMDS'e erişemez.
     instance_metadata_tags      = "disabled"
   }
 
@@ -220,12 +228,10 @@ resource "aws_instance" "app" {
 
   # Secret veya token içermez; yalnız host hazırlığı ve sabit yollar.
   user_data = templatefile("${path.module}/user_data.sh", {
-    aws_region             = var.aws_region
     project_name           = var.project_name
     app_dir                = local.app_dir
     data_dir               = local.data_dir
     data_volume_id         = aws_ebs_volume.data.id
-    ssm_parameter_prefix   = local.ssm_parameter_prefix
     docker_compose_version = var.docker_compose_version
   })
   user_data_replace_on_change = false
@@ -253,6 +259,8 @@ resource "aws_volume_attachment" "data" {
   stop_instance_before_detaching = true
 }
 
+# Sabit IP: alan adının (boatbi.space) A kaydı buna yönlendirilir; basılı QR'lar
+# sunucu yeniden başlatılsa da çalışmaya devam eder.
 resource "aws_eip" "app" {
   count = var.create_eip ? 1 : 0
 
@@ -265,119 +273,7 @@ resource "aws_eip" "app" {
 }
 
 # ---------------------------------------------------------------------------
-# ECR: private, immutable tag, scan on push, lifecycle ile eski imaj temizliği
-# ---------------------------------------------------------------------------
-
-resource "aws_ecr_repository" "app" {
-  for_each = local.ecr_repositories
-
-  name                 = each.value
-  image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
-
-  image_scanning_configuration {
-    scan_on_push = true
-  }
-
-  encryption_configuration {
-    encryption_type = "AES256"
-  }
-}
-
-resource "aws_ecr_lifecycle_policy" "app" {
-  for_each = aws_ecr_repository.app
-
-  repository = each.value.name
-  policy = jsonencode({
-    rules = [
-      {
-        rulePriority = 1
-        description  = "Etiketsiz imajlari ${var.ecr_untagged_expire_days} gun sonra sil"
-        selection = {
-          tagStatus   = "untagged"
-          countType   = "sinceImagePushed"
-          countUnit   = "days"
-          countNumber = var.ecr_untagged_expire_days
-        }
-        action = { type = "expire" }
-      },
-      {
-        rulePriority = 2
-        description  = "Rollback icin son ${var.ecr_keep_image_count} imaji sakla"
-        selection = {
-          tagStatus   = "any"
-          countType   = "imageCountMoreThan"
-          countNumber = var.ecr_keep_image_count
-        }
-        action = { type = "expire" }
-      },
-    ]
-  })
-}
-
-# ---------------------------------------------------------------------------
-# SSM Parameter Store: yalnız secret OLMAYAN config Terraform'da.
-# Secret'lar (POSTGRES_PASSWORD, ADMIN_PASSWORD, SESSION_SECRET, GEMINI_API_KEY)
-# aynı prefix altında SecureString olarak elle oluşturulur; state'e girmez.
-# ---------------------------------------------------------------------------
-
-resource "aws_ssm_parameter" "domain" {
-  count = var.domain_name != "" ? 1 : 0
-
-  name  = "${local.ssm_parameter_prefix}/DOMAIN"
-  type  = "String"
-  value = var.domain_name
-}
-
-resource "aws_ssm_parameter" "letsencrypt_email" {
-  count = var.letsencrypt_email != "" ? 1 : 0
-
-  name  = "${local.ssm_parameter_prefix}/LETSENCRYPT_EMAIL"
-  type  = "String"
-  value = var.letsencrypt_email
-}
-
-# ---------------------------------------------------------------------------
-# Veri diski için günlük EBS snapshot (instance dışı yedek katmanı)
-# ---------------------------------------------------------------------------
-
-resource "aws_dlm_lifecycle_policy" "data" {
-  count = var.enable_data_volume_snapshots ? 1 : 0
-
-  description        = "${local.name_prefix} data volume daily snapshots"
-  execution_role_arn = aws_iam_role.dlm[0].arn
-  state              = "ENABLED"
-
-  policy_details {
-    resource_types = ["VOLUME"]
-
-    target_tags = {
-      DlmSnapshot = local.data_volume_snapshot_tag
-    }
-
-    schedule {
-      name      = "daily"
-      copy_tags = true
-
-      create_rule {
-        interval      = 24
-        interval_unit = "HOURS"
-        times         = ["00:30"]
-      }
-
-      retain_rule {
-        count = var.data_volume_snapshot_retain_count
-      }
-
-      tags_to_add = {
-        SnapshotCreator = "dlm"
-      }
-    }
-  }
-}
-
-# ---------------------------------------------------------------------------
-# Bütçe uyarısı (hesap geneli)
+# Bütçe uyarısı (hesap geneli). E-posta verilmezse oluşturulmaz.
 # ---------------------------------------------------------------------------
 
 resource "aws_budgets_budget" "monthly" {

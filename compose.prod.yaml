@@ -1,11 +1,13 @@
 # Production Compose (bağımsız dosya; compose.yaml ile birleştirilmez).
 #
-# EC2 üzerinde scripts/deploy.sh tarafından şu biçimde çalıştırılır:
+# EC2 üzerinde scripts/deploy.sh tarafından şu biçimde çalıştırılır
+# (yerelden scripts/ship.sh ile SSH üzerinden tetiklenir):
 #   docker compose -p tekneturu -f compose.prod.yaml \
 #     --env-file /opt/tekneturu/shared/app.env --env-file release.env <komut>
 #
-# app.env : SSM Parameter Store'dan üretilir (0600, secret'lar). Git'e girmez.
-# release.env: BACKEND_IMAGE / FRONTEND_IMAGE digest-pinli ECR referansları.
+# app.env : sunucudaki secrets.env'den üretilir (0600, secret'lar). Git'e girmez.
+# release.env: BACKEND_IMAGE / FRONTEND_IMAGE — ship.sh'in `docker load` ile yüklediği,
+#              commit SHA etiketli yerel imajlar.
 #
 # - Yalnız frontend (Nginx) 80/443 publish eder; backend ve db portları kapalı.
 # - db yalnız internal ağdadır (internete çıkışı yoktur).

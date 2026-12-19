@@ -1,8 +1,8 @@
 #!/bin/bash
 # Terraform templatefile ile işlenir. Secret/token İÇERMEZ.
-# Görev: Docker + Compose v2 kurulumu, SSM agent kontrolü, kalıcı veri diskinin
-# bağlanması ve uygulama dizinlerinin hazırlanması. Uygulama deployment'ı
-# GitHub Actions -> SSM Run Command -> scripts/deploy.sh ile yapılır.
+# Görev: Docker + Compose v2 kurulumu, kalıcı veri diskinin bağlanması ve uygulama
+# dizinlerinin hazırlanması. Uygulama deployment'ı yerelden SSH ile yapılır:
+# scripts/ship.sh (imajları gönderir) -> sunucuda scripts/deploy.sh.
 set -euo pipefail
 exec > >(tee -a /var/log/${project_name}-user-data.log) 2>&1
 
@@ -47,10 +47,6 @@ install -d -m 0755 /usr/local/lib/docker/cli-plugins
 install -m 0755 "$TMP_DIR/docker-compose" /usr/local/lib/docker/cli-plugins/docker-compose
 rm -rf "$TMP_DIR"
 docker compose version
-
-# --- SSM agent ----------------------------------------------------------------
-systemctl enable --now amazon-ssm-agent
-systemctl is-active --quiet amazon-ssm-agent || { echo "amazon-ssm-agent çalışmıyor" >&2; exit 1; }
 
 # --- Swap (küçük instance'larda build/peak bellek için) ---------------------------
 if ! swapon --show | grep -q '/swapfile'; then
@@ -100,8 +96,6 @@ install -d -m 0755 "$DATA_DIR/acme-webroot"
 install -d -m 0750 "$APP_DIR" "$APP_DIR/releases" "$APP_DIR/shared"
 install -d -m 0755 /etc/${project_name}
 cat > /etc/${project_name}/host.env <<EOF
-AWS_REGION=${aws_region}
-SSM_PARAMETER_PREFIX=${ssm_parameter_prefix}
 APP_DIR=$APP_DIR
 DATA_DIR=$DATA_DIR
 COMPOSE_PROJECT_NAME=${project_name}

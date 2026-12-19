@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # EC2 üzerinde production deployment, rollback ve bakım komutları.
-# GitHub Actions CD tarafından SSM Run Command ile root olarak çalıştırılır;
-# manuel kullanım SSM Session Manager üzerinden aynı komutlarla yapılır.
+# Yerelden scripts/ship.sh ile SSH üzerinden root (sudo) olarak çalıştırılır.
 #
 # Kullanım:
-#   deploy.sh deploy --release SHA --backend-image REF@sha256:.. --frontend-image REF@sha256:..
+#   deploy.sh init-secrets --domain HOST [--email E]   secrets.env yoksa rastgele şifrelerle oluşturur
+#   deploy.sh deploy --release SHA --backend-image IMG:TAG --frontend-image IMG:TAG
 #   deploy.sh rollback      bir önceki başarılı release'e döner (migration'lar geri alınmaz)
 #   deploy.sh seed          demo/sentetik seed'i AÇIKÇA çalıştırır (deploy'da otomatik çalışmaz)
 #   deploy.sh renew-cert    Let's Encrypt yenileme + nginx reload (systemd timer kullanır)
@@ -13,11 +13,12 @@
 # Dizinler (Terraform user_data hazırlar, /etc/tekneturu/host.env):
 #   $APP_DIR/releases/<sha>/   immutable release paketi (compose.prod.yaml, nginx/, scripts/) + release.env
 #   $APP_DIR/current, previous symlink'leri
-#   $APP_DIR/shared/app.env    SSM Parameter Store'dan üretilen secret/config (0600)
+#   $APP_DIR/shared/secrets.env  şifreler ve ayarlar (0600, yalnız sunucuda; git'e girmez)
+#   $APP_DIR/shared/app.env      secrets.env'den üretilen Compose ortam dosyası (0600)
 #   $DATA_DIR/{postgres,letsencrypt,acme-webroot,backups}  kalıcı EBS veri diski
 #
 # Kurallar: PostgreSQL verisi asla silinmez (`down -v` yok); deploy öncesi DB yedeği
-# alınır; yeni sürüm sağlıklı değilse önceki digest'lere dönülür ve komut hata verir.
+# alınır; yeni sürüm sağlıklı değilse önceki imajlara dönülür ve komut hata verir.
 set -Eeuo pipefail
 umask 027
 
@@ -29,27 +30,26 @@ fi
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tekneturu}"
 export DATA_DIR="${DATA_DIR:-/srv/tekneturu}"
-AWS_REGION="${AWS_REGION:-}"
-SSM_PARAMETER_PREFIX="${SSM_PARAMETER_PREFIX:-/tekneturu/prod}"
 APP_DIR="${APP_DIR:-/opt/tekneturu}"
 
 RELEASES_DIR="$APP_DIR/releases"
 SHARED_DIR="$APP_DIR/shared"
 APP_ENV_FILE="$SHARED_DIR/app.env"
+SECRETS_FILE="$SHARED_DIR/secrets.env"
 CURRENT_LINK="$APP_DIR/current"
 PREVIOUS_LINK="$APP_DIR/previous"
 LOCK_FILE="/run/lock/${COMPOSE_PROJECT_NAME}-deploy.lock"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-180}"
 
-# SSM'den app.env'e aktarılmasına izin verilen anahtarlar (geri kalanlar yok sayılır).
+# secrets.env'den app.env'e aktarılmasına izin verilen anahtarlar (geri kalanlar yok sayılır).
 ALLOWED_KEYS=(
   POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD
   ADMIN_USERNAME ADMIN_PASSWORD SESSION_SECRET ALLOWED_ORIGINS
   DEMO2_ADMIN_USERNAME DEMO2_ADMIN_PASSWORD
   GEMINI_API_KEY GEMINI_MODEL GEMINI_TIMEOUT_SECONDS
   APP_TIMEZONE DEMO_TODAY
-  DOMAIN LETSENCRYPT_EMAIL LETSENCRYPT_STAGING
+  DOMAIN LETSENCRYPT_EMAIL LETSENCRYPT_STAGING PUBLIC_BASE_URL
 )
 
 log() { printf '[deploy %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
@@ -57,12 +57,12 @@ die() { log "HATA: $*" >&2; exit 1; }
 trap 'log "HATA: beklenmeyen çıkış (satır $LINENO)" >&2' ERR
 
 usage() {
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
 require_root() {
-  [[ "${EUID}" -eq 0 ]] || die "root olarak çalıştırılmalı (SSM Run Command root kullanır)"
+  [[ "${EUID}" -eq 0 ]] || die "root olarak çalıştırılmalı (sudo)"
 }
 
 acquire_lock() {
@@ -107,7 +107,7 @@ is_true() {
 }
 
 # ---------------------------------------------------------------------------
-# Secret/config: SSM Parameter Store -> $APP_ENV_FILE (0600)
+# Secret/config: $SECRETS_FILE (0600) -> $APP_ENV_FILE (0600)
 # ---------------------------------------------------------------------------
 
 urlencode() {
@@ -115,37 +115,25 @@ urlencode() {
 }
 
 render_app_env() {
-  [[ -n "$AWS_REGION" ]] || die "AWS_REGION tanımlı değil ($HOST_ENV)"
   install -d -m 0700 "$SHARED_DIR"
-
-  local raw
-  if ! raw="$(aws ssm get-parameters-by-path \
-      --region "$AWS_REGION" \
-      --path "$SSM_PARAMETER_PREFIX" \
-      --no-recursive \
-      --with-decryption \
-      --output json)"; then
-    if [[ -s "$APP_ENV_FILE" ]]; then
-      log "UYARI: SSM parametreleri okunamadı; mevcut app.env kullanılıyor"
-      return 0
-    fi
-    die "SSM parametreleri okunamadı ve mevcut app.env yok"
-  fi
+  [[ -s "$SECRETS_FILE" ]] || die "$SECRETS_FILE yok; önce: deploy.sh init-secrets --domain HOST"
 
   declare -A values=()
-  local name value_b64 value key
-  while IFS=$'\t' read -r name value_b64; do
-    [[ -n "$name" ]] || continue
-    value="$(printf '%s' "$value_b64" | base64 -d)"
+  local line name value key
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    [[ "$line" == *=* ]] || die "secrets.env satırı KEY=VALUE biçiminde olmalı"
+    name="${line%%=*}"
+    value="${line#*=}"
     if [[ ! " ${ALLOWED_KEYS[*]} " == *" $name "* ]]; then
-      log "UYARI: bilinmeyen parametre yok sayıldı: $SSM_PARAMETER_PREFIX/$name"
+      log "UYARI: bilinmeyen anahtar yok sayıldı: $name"
       continue
     fi
-    if [[ "$value" == *$'\n'* || "$value" == *"'"* ]]; then
-      die "$name değeri yeni satır veya tek tırnak içeremez"
+    if [[ "$value" == *"'"* ]]; then
+      die "$name değeri tek tırnak içeremez"
     fi
     values[$name]="$value"
-  done < <(jq -r '.Parameters[] | [(.Name | split("/") | last), (.Value | @base64)] | @tsv' <<<"$raw")
+  done <"$SECRETS_FILE"
 
   : "${values[POSTGRES_DB]:=tekneturu}"
   : "${values[POSTGRES_USER]:=tekneturu}"
@@ -155,7 +143,7 @@ render_app_env() {
   : "${values[APP_TIMEZONE]:=Europe/Istanbul}"
 
   for key in POSTGRES_PASSWORD ADMIN_PASSWORD SESSION_SECRET DOMAIN; do
-    [[ -n "${values[$key]:-}" ]] || die "Zorunlu parametre eksik: $SSM_PARAMETER_PREFIX/$key"
+    [[ -n "${values[$key]:-}" ]] || die "Zorunlu ayar eksik: $SECRETS_FILE içinde $key"
   done
   (( ${#values[SESSION_SECRET]} >= 32 )) || die "SESSION_SECRET en az 32 karakter olmalı"
   [[ "${values[DOMAIN]}" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
@@ -163,6 +151,8 @@ render_app_env() {
   [[ "${values[POSTGRES_USER]}" =~ ^[a-z_][a-z0-9_]*$ && "${values[POSTGRES_DB]}" =~ ^[a-z_][a-z0-9_]*$ ]] \
     || die "POSTGRES_USER/POSTGRES_DB yalnız küçük harf, rakam ve alt çizgi içermeli"
   : "${values[ALLOWED_ORIGINS]:=https://${values[DOMAIN]}}"
+  # Basılı QR kodları bu adresi içerir; backend production'da https olmasını zorunlu tutar.
+  : "${values[PUBLIC_BASE_URL]:=https://${values[DOMAIN]}}"
 
   # Not: POSTGRES_PASSWORD yalnız ilk DB oluşturulurken uygulanır; sonradan
   # değiştirilirse DB içinde ALTER ROLE ile de güncellenmelidir.
@@ -172,7 +162,7 @@ render_app_env() {
   tmp="$(mktemp "$SHARED_DIR/.app.env.XXXXXX")"
   chmod 600 "$tmp"
   {
-    echo "# $(date -u +%FT%TZ) SSM $SSM_PARAMETER_PREFIX'den üretildi. Elle düzenlemeyin."
+    echo "# $(date -u +%FT%TZ) $SECRETS_FILE'dan üretildi. Elle düzenlemeyin; secrets.env'i düzenleyin."
     for key in $(printf '%s\n' "${!values[@]}" | sort); do
       printf "%s='%s'\n" "$key" "${values[$key]}"
     done
@@ -246,14 +236,6 @@ EOF
 
   systemctl daemon-reload
   systemctl enable --now "${name}-backup.timer" "${name}-cert-renew.timer" >/dev/null
-}
-
-ecr_login() {
-  local registry
-  for registry in "$@"; do
-    aws ecr get-login-password --region "$AWS_REGION" \
-      | docker login --username AWS --password-stdin "$registry" >/dev/null
-  done
 }
 
 # ---------------------------------------------------------------------------
@@ -406,9 +388,10 @@ cmd_deploy() {
   done
 
   [[ "$sha" =~ ^[0-9a-f]{7,40}$ ]] || die "--release geçerli bir commit SHA olmalı"
-  local ref_re='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
-  [[ "$backend_image" =~ $ref_re ]] || die "--backend-image digest ile sabitlenmiş olmalı (repo@sha256:...)"
-  [[ "$frontend_image" =~ $ref_re ]] || die "--frontend-image digest ile sabitlenmiş olmalı (repo@sha256:...)"
+  # İmajlar ship.sh tarafından `docker load` ile yüklenir; etiket commit SHA'sıdır.
+  local ref_re='^[a-z0-9._/-]+:[A-Za-z0-9._-]+$'
+  [[ "$backend_image" =~ $ref_re ]] || die "--backend-image ad:etiket biçiminde olmalı"
+  [[ "$frontend_image" =~ $ref_re ]] || die "--frontend-image ad:etiket biçiminde olmalı"
 
   require_root
   acquire_lock
@@ -436,11 +419,12 @@ EOF
 
   compose "$release_dir" config --quiet || die "compose.prod.yaml doğrulanamadı"
 
-  local registries
-  mapfile -t registries < <(printf '%s\n%s\n' "${backend_image%%/*}" "${frontend_image%%/*}" | sort -u)
-  ecr_login "${registries[@]}"
-  log "İmajlar çekiliyor"
-  compose "$release_dir" pull --quiet db backend frontend
+  local image
+  for image in "$backend_image" "$frontend_image"; do
+    docker image inspect "$image" >/dev/null 2>&1 || die "İmaj sunucuda yok: $image (ship.sh ile gönderin)"
+  done
+  log "Veritabanı imajı çekiliyor"
+  compose "$release_dir" pull --quiet db
 
   # Mevcut veritabanı varsa migration öncesi yedek.
   if [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter "label=com.docker.compose.service=db" --filter status=running)" ]]; then
@@ -474,6 +458,82 @@ EOF
   dump_diagnostics "$release_dir"
   rollback_to "$previous_dir" || true
   die "Deploy başarısız: release=$sha"
+}
+
+random_secret() {
+  # URL ve .env için güvenli karakterler (base64url, dolgusuz).
+  openssl rand -base64 "$1" | tr '+/' '-_' | tr -d '=\n'
+}
+
+# secrets.env yoksa rastgele şifrelerle oluşturur; varsa şifreleri korur, yalnız verilen
+# ayarları günceller. Gemini ayarları stdin'den KEY=VALUE satırları olarak okunur (isteğe bağlı).
+cmd_init_secrets() {
+  local domain="" email="" read_stdin=false
+  while (($#)); do
+    case "$1" in
+      --domain) domain="${2:-}"; shift 2 ;;
+      --email) email="${2:-}"; shift 2 ;;
+      --stdin) read_stdin=true; shift ;;
+      *) die "Bilinmeyen argüman: $1" ;;
+    esac
+  done
+  [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] \
+    || die "--domain geçerli bir küçük harfli hostname olmalı"
+
+  require_root
+  acquire_lock
+  ensure_dirs
+
+  declare -A values=()
+  local line created=false
+  if [[ -s "$SECRETS_FILE" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+      values[${line%%=*}]="${line#*=}"
+    done <"$SECRETS_FILE"
+  else
+    created=true
+    values[POSTGRES_PASSWORD]="$(random_secret 24)"
+    values[ADMIN_USERNAME]=admin
+    values[ADMIN_PASSWORD]="$(random_secret 15)"
+    values[SESSION_SECRET]="$(random_secret 48)"
+    values[DEMO2_ADMIN_USERNAME]=kaya
+    values[DEMO2_ADMIN_PASSWORD]="$(random_secret 15)"
+  fi
+  values[DOMAIN]="$domain"
+  [[ -n "$email" ]] && values[LETSENCRYPT_EMAIL]="$email"
+
+  if [[ "$read_stdin" == true ]]; then
+    local name
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ "$line" == *=* ]] || continue
+      name="${line%%=*}"
+      case "$name" in
+        GEMINI_API_KEY | GEMINI_MODEL) [[ -n "${line#*=}" ]] && values[$name]="${line#*=}" ;;
+      esac
+    done
+  fi
+
+  local tmp key
+  tmp="$(mktemp "$SHARED_DIR/.secrets.env.XXXXXX")"
+  chmod 600 "$tmp"
+  {
+    echo "# Boat BI production ayarları. Yalnız bu sunucuda tutulur; git'e girmez."
+    for key in $(printf '%s\n' "${!values[@]}" | sort); do
+      printf '%s=%s\n' "$key" "${values[$key]}"
+    done
+  } >"$tmp"
+  mv -f "$tmp" "$SECRETS_FILE"
+
+  if [[ "$created" == true ]]; then
+    log "secrets.env oluşturuldu (yeni rastgele şifreler)"
+    # Panel girişleri yalnız ilk oluşturmada, ship.sh'in yerelde 0600 dosyaya kaydetmesi için yazdırılır.
+    printf 'BOATBI_CREDENTIALS %s %s %s %s\n' \
+      "${values[ADMIN_USERNAME]}" "${values[ADMIN_PASSWORD]}" \
+      "${values[DEMO2_ADMIN_USERNAME]}" "${values[DEMO2_ADMIN_PASSWORD]}"
+  else
+    log "secrets.env güncellendi (mevcut şifreler korundu)"
+  fi
 }
 
 cmd_rollback() {
@@ -530,6 +590,7 @@ main() {
   local cmd="${1:-}"
   shift || true
   case "$cmd" in
+    init-secrets) cmd_init_secrets "$@" ;;
     deploy) cmd_deploy "$@" ;;
     rollback) cmd_rollback ;;
     seed) cmd_seed ;;
