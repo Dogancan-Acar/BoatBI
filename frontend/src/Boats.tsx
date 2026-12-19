@@ -125,6 +125,10 @@ export function Boats({
   setBoatId: (id: string) => void
 }) {
   const draftQr = boats.find((boat) => !isPrintableUrl(bookingUrl(boat)))
+  // Afiş yalnız baskıda görünür; tekne adı yazı tipini baskıdan önce yükle (yoksa yedek fonta düşer).
+  useEffect(() => {
+    document.fonts?.load('700 30pt "Roboto Slab"', 'DENİZ YILDIZI ÇĞÖŞÜ').catch(() => {})
+  }, [])
   const [show, setShow] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
