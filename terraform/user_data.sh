@@ -78,7 +78,8 @@ fi
 
 # Dosya sistemi yoksa oluştur; varsa (instance yeniden yaratıldıysa) ASLA biçimlendirme.
 if ! blkid "$DEVICE" >/dev/null 2>&1; then
-  mkfs.xfs -L "${project_name}-data" "$DEVICE"
+  # XFS etiketi en fazla 12 karakter olabilir.
+  mkfs.xfs -L "$(printf %.12s "${project_name}")" "$DEVICE"
 fi
 DATA_UUID="$(blkid -s UUID -o value "$DEVICE")"
 install -d -m 0755 "$DATA_DIR"
