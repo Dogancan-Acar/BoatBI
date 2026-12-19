@@ -65,7 +65,7 @@ function Pass({ boat }: { boat: Boat }) {
   return (
     <article className="pass" ref={card}>
       <div className="print-brand">
-        <Brand />
+        <Brand variant="guest" />
       </div>
       <div className="qr" ref={qr}>
         <QRCode value={url} size={128} level="M" title={boat.name + ' rezervasyon kodu'} />
