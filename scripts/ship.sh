@@ -54,7 +54,13 @@ backend_image="$PROJECT-backend:$sha"
 frontend_image="$PROJECT-frontend:$sha"
 release_dir="$APP_DIR/releases/$sha"
 
-ssh_opts=(-i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
+ssh_opts=(-i "$SSH_KEY" -o IdentitiesOnly=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4)
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  [[ -s "${SSH_KNOWN_HOSTS:-}" ]] || die "SSH sunucu anahtarı eksik"
+  ssh_opts+=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS")
+else
+  ssh_opts+=(-o StrictHostKeyChecking=accept-new)
+fi
 remote() { ssh "${ssh_opts[@]}" "$SSH_USER@$host" "$@"; }
 
 log "Sunucu: $host · release: $sha · platform: $IMAGE_PLATFORM"

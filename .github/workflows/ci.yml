@@ -1,7 +1,7 @@
 name: CI
 
 # Her PR ve main push'ta çalışır. Cloud yetkisi yoktur (id-token verilmez).
-# Başarılı main push'u cd.yml'i (workflow_run) tetikler.
+# Başarılı main push'u aynı commit için cd.yml'i çağırır.
 on:
   pull_request:
   push:
@@ -77,7 +77,7 @@ jobs:
 
       - name: Shell script sözdizimi ve shellcheck
         run: |
-          bash -n scripts/deploy.sh scripts/backup.sh scripts/ship.sh
+          for script in scripts/{deploy,backup,ship}.sh; do bash -n "$script"; done
           shellcheck --severity=warning scripts/deploy.sh scripts/backup.sh scripts/ship.sh
 
       - name: compose.prod.yaml doğrulama
@@ -143,3 +143,11 @@ jobs:
       - name: Temizlik
         if: always()
         run: docker compose down -v --remove-orphans
+
+  deploy:
+    needs: [deploy-config, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/cd.yml
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}

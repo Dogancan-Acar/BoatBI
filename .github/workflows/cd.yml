@@ -1,0 +1,54 @@
+name: EC2 CD
+
+on:
+  workflow_call:
+    secrets:
+      DEPLOY_SSH_KEY:
+        required: true
+      DEPLOY_KNOWN_HOSTS:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: boatbi-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: ARM64 derleme desteği
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Eski çalıştırmaların yeni sürümü ezmesini önle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          test "$latest" = "$GITHUB_SHA" || { echo "main ilerledi, dağıtım durduruldu"; exit 1; }
+
+      - name: EC2 üzerinde yedekle, güncelle ve doğrula
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          export SSH_KEY="$tmp/key" SSH_KNOWN_HOSTS="$tmp/known_hosts"
+          printf '%s\n' "${DEPLOY_KEY:?DEPLOY_SSH_KEY eksik}" > "$SSH_KEY"
+          printf '%s\n' "${HOST_KEYS:?DEPLOY_KNOWN_HOSTS eksik}" > "$SSH_KNOWN_HOSTS"
+          unset DEPLOY_KEY HOST_KEYS
+          ssh-keygen -y -P '' -f "$SSH_KEY" >/dev/null
+          bash scripts/ship.sh --host boatbi.space
+          curl --fail --silent --show-error --max-time 15 --retry 3 https://boatbi.space/healthz

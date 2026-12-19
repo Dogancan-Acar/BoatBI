@@ -20,8 +20,10 @@ umask 077
 
 HOST_ENV="${HOST_ENV:-/etc/tekneturu/host.env}"
 if [[ -r "$HOST_ENV" ]]; then
+  set -a
   # shellcheck disable=SC1090
-  set -a; source "$HOST_ENV"; set +a
+  source "$HOST_ENV"
+  set +a
 fi
 
 COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tekneturu}"
