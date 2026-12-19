@@ -77,8 +77,8 @@ jobs:
 
       - name: Shell script sözdizimi ve shellcheck
         run: |
-          bash -n scripts/deploy.sh scripts/backup.sh
-          shellcheck --severity=warning scripts/deploy.sh scripts/backup.sh
+          bash -n scripts/deploy.sh scripts/backup.sh scripts/ship.sh
+          shellcheck --severity=warning scripts/deploy.sh scripts/backup.sh scripts/ship.sh
 
       - name: compose.prod.yaml doğrulama
         run: |
