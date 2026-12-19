@@ -15,6 +15,10 @@ variables {
 
 run "local_defaults" {
   command = plan
+  # Yerel terraform.tfvars (gerçek IP) test sonucunu etkilemesin.
+  variables {
+    ssh_allowed_cidrs = []
+  }
   assert {
     condition     = length(aws_vpc_security_group_ingress_rule.ssh) == 0 && aws_vpc_security_group_ingress_rule.http.to_port == 80 && aws_vpc_security_group_ingress_rule.https.to_port == 443
     error_message = "Varsayılan ağ kurallarını kontrol edin (SSH varsayılan kapalı)."
