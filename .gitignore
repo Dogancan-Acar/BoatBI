@@ -12,10 +12,17 @@
 !/scripts/
 !/terraform/
 !/.github/
+!/README.md
 
-# Açıklama / plan / doküman dosyaları git'e girmez.
+# Açıklama / plan / doküman dosyaları git'e girmez (kökteki README hariç).
 *.md
 *.pdf
+!/README.md
+# README görselleri dışındaki ekran görüntüleri girmez.
+/.github/assets/*
+!/.github/assets/dashboard.png
+!/.github/assets/forecast.png
+!/.github/assets/booking-mobile.png
 
 # Ajan ve araç dosyaları
 .claude/
