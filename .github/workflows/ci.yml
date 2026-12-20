@@ -1,19 +1,17 @@
 name: CI
 
-# Her PR ve main push'ta çalışır. Cloud yetkisi yoktur (id-token verilmez).
+# Yalnızca main dalına yapılan push ile çalışır.
 # Başarılı main push'u aynı commit için cd.yml'i çağırır.
 on:
-  pull_request:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-main
+  cancel-in-progress: false
 
 jobs:
   backend:

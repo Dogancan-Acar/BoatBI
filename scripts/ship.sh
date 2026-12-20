@@ -98,6 +98,10 @@ fi
 log "Deploy başlıyor"
 remote "sudo bash '$release_dir/scripts/deploy.sh' deploy --release '$sha' --backend-image '$backend_image' --frontend-image '$frontend_image'"
 
+active="$(remote "sudo readlink '$APP_DIR/current'")"
+[[ "$active" == "$release_dir" ]] || die "Beklenen sürüm $sha etkinleşmedi"
+log "Aktif sürüm doğrulandı: $sha"
+
 if [[ "$seed" == true ]]; then
   log "Demo verisi yükleniyor"
   remote "sudo bash '$APP_DIR/current/scripts/deploy.sh' seed"
