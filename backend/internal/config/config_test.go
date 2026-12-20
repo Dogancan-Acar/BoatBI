@@ -6,8 +6,8 @@ func TestParsePublicBaseURL(t *testing.T) {
 	ok := map[string]string{
 		"":                              "",
 		"  ":                            "",
-		"http://192.168.10.50:8088":      "http://192.168.10.50:8088",
-		"http://192.168.10.50:8088/":     "http://192.168.10.50:8088",
+		"http://192.168.10.50:8088":     "http://192.168.10.50:8088",
+		"http://192.168.10.50:8088/":    "http://192.168.10.50:8088",
 		"https://ABC.trycloudflare.com": "https://abc.trycloudflare.com",
 		" https://bootiq.example:443 ":  "https://bootiq.example",
 		"http://[fd00::1]:8088":         "http://[fd00::1]:8088",
